@@ -1,5 +1,5 @@
-pub mod toc;
 pub mod extract;
+pub mod toc;
 
 pub use toc::{Toc, Track};
 
@@ -10,7 +10,11 @@ pub enum CdError {
     #[error("pas de CD audio dans le lecteur")]
     NotAudioCd,
     #[error("erreur de lecture piste {track} secteur {sector} : {message}")]
-    ReadError { track: u32, sector: u64, message: String },
+    ReadError {
+        track: u32,
+        sector: u64,
+        message: String,
+    },
     #[error("trop d'erreurs C2 sur la piste {track} ({count} secteurs)")]
     TooManyErrors { track: u32, count: u32 },
 }

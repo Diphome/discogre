@@ -13,7 +13,11 @@ impl TmdbClient {
             return Err(MetadataError::TmdbKeyMissing);
         }
         let client = reqwest::Client::new();
-        Ok(Self { client, api_key, language })
+        Ok(Self {
+            client,
+            api_key,
+            language,
+        })
     }
 
     pub async fn search_movie(&self, _query: &str) -> Result<Vec<MovieMetadata>, MetadataError> {

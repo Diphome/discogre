@@ -1,6 +1,6 @@
+pub mod cover;
 pub mod musicbrainz;
 pub mod tmdb;
-pub mod cover;
 
 #[derive(Debug, Clone)]
 pub struct AlbumMetadata {
