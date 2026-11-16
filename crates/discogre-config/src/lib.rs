@@ -1,5 +1,12 @@
+mod profile;
+mod types;
+
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+pub use profile::{BUILTIN_PROFILES, Profile};
+pub use types::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -12,6 +19,8 @@ pub struct Config {
     pub metadata: MetadataConfig,
     pub notifications: NotificationsConfig,
     pub rescue: RescueConfig,
+    /// Profils utilisateur, qui s'ajoutent aux profils intégrés ou les remplacent.
+    pub profiles: BTreeMap<String, Profile>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,20 +44,13 @@ pub struct DeviceConfig {
     pub poll_interval: u32,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum DetectionMethod {
-    Udev,
-    Polling,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CdConfig {
-    pub format: String,
+    pub format: CdFormat,
     pub flac_level: u8,
     pub opus_bitrate: u32,
-    pub paranoia_mode: String,
+    pub paranoia_mode: ParanoiaMode,
     pub read_offset: Option<i32>,
     pub accuraterip: bool,
     pub ctdb: bool,
@@ -59,26 +61,27 @@ pub struct CdConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DvdConfig {
-    pub codec: String,
+    pub codec: VideoCodec,
     pub crf: u8,
-    pub speed: String,
+    pub speed: Speed,
+    pub ten_bit: bool,
     pub auto_deinterlace: bool,
-    pub deinterlace_method: String,
+    pub deinterlace_method: DeinterlaceMethod,
     pub audio_passthrough: bool,
-    pub audio_transcode_codec: String,
+    pub audio_transcode_codec: AudioCodec,
     pub audio_transcode_bitrate: u32,
-    pub subtitle_mode: String,
+    pub subtitle_mode: SubtitleMode,
     pub ocr_languages: Vec<String>,
-    pub container: String,
+    pub container: Container,
     pub naming: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BlurayConfig {
-    pub codec: String,
+    pub codec: VideoCodec,
     pub crf: u8,
-    pub speed: String,
+    pub speed: Speed,
     pub ten_bit: bool,
     pub audio_hd_passthrough: bool,
     pub aacs_keydb_path: PathBuf,
@@ -111,6 +114,8 @@ pub struct RescueConfig {
 }
 
 impl Config {
+    /// Charge, développe les chemins et valide la configuration.
+    /// Un fichier absent donne la configuration par défaut.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         if !path.exists() {
             return Ok(Self::default());
@@ -118,6 +123,7 @@ impl Config {
         let content = std::fs::read_to_string(path)?;
         let mut config: Self = toml::from_str(&content)?;
         config.expand_paths();
+        config.validate()?;
         Ok(config)
     }
 
@@ -126,6 +132,68 @@ impl Config {
         self.general.temp_dir = expand_tilde(&self.general.temp_dir);
         self.device.path = expand_tilde(&self.device.path);
         self.bluray.aacs_keydb_path = expand_tilde(&self.bluray.aacs_keydb_path);
+    }
+
+    /// Vérifie les plages de valeurs numériques et le profil par défaut.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        fn check(ok: bool, msg: String) -> Result<(), ConfigError> {
+            if ok {
+                Ok(())
+            } else {
+                Err(ConfigError::Invalid(msg))
+            }
+        }
+        check(
+            self.dvd.crf <= 51,
+            format!("dvd.crf = {} (attendu 0–51)", self.dvd.crf),
+        )?;
+        check(
+            self.bluray.crf <= 51,
+            format!("bluray.crf = {} (attendu 0–51)", self.bluray.crf),
+        )?;
+        check(
+            self.cd.flac_level <= 8,
+            format!("cd.flac_level = {} (attendu 0–8)", self.cd.flac_level),
+        )?;
+        check(
+            self.cd.opus_bitrate > 0,
+            "cd.opus_bitrate doit être > 0".into(),
+        )?;
+        check(
+            self.dvd.audio_transcode_bitrate > 0,
+            "dvd.audio_transcode_bitrate doit être > 0".into(),
+        )?;
+        check(
+            self.metadata.cover_max_size > 0,
+            "metadata.cover_max_size doit être > 0".into(),
+        )?;
+        for (name, p) in &self.profiles {
+            if let Some(crf) = p.crf {
+                check(
+                    crf <= 51,
+                    format!("profiles.{name}.crf = {crf} (attendu 0–51)"),
+                )?;
+            }
+        }
+        self.profile(&self.general.default_profile).map(|_| ())
+    }
+
+    /// Options présentes dans la config mais sans effet en V1.
+    pub fn v1_ignored_options(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        if self.cd.ctdb {
+            v.push("cd.ctdb (CTDB non supporté en V1)");
+        }
+        if self.general.auto_rip {
+            v.push("general.auto_rip (rip automatique non supporté en V1)");
+        }
+        if !self.notifications.webhook_url.is_empty() {
+            v.push("notifications.webhook_url (non supporté en V1)");
+        }
+        if self.dvd.subtitle_mode == SubtitleMode::Ocr {
+            v.push("dvd.subtitle_mode = \"ocr\" (traité comme \"passthrough\" en V1)");
+        }
+        v
     }
 
     pub fn config_path() -> PathBuf {
@@ -180,6 +248,10 @@ pub enum ConfigError {
     Parse(#[from] toml::de::Error),
     #[error("erreur de sérialisation : {0}")]
     Serialize(#[from] toml::ser::Error),
+    #[error("configuration invalide : {0}")]
+    Invalid(String),
+    #[error("profil inconnu « {name} » (disponibles : {available})")]
+    UnknownProfile { name: String, available: String },
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -195,6 +267,7 @@ impl Default for Config {
             metadata: MetadataConfig::default(),
             notifications: NotificationsConfig::default(),
             rescue: RescueConfig::default(),
+            profiles: BTreeMap::new(),
         };
         config.expand_paths();
         config
@@ -229,13 +302,13 @@ impl Default for DeviceConfig {
 impl Default for CdConfig {
     fn default() -> Self {
         Self {
-            format: "flac".to_string(),
+            format: CdFormat::Flac,
             flac_level: 8,
             opus_bitrate: 192,
-            paranoia_mode: "full".to_string(),
+            paranoia_mode: ParanoiaMode::Full,
             read_offset: None,
             accuraterip: true,
-            ctdb: true,
+            ctdb: false,
             cue_sheet: true,
             naming: "{artist}/{album}/{track:02} - {title}".to_string(),
         }
@@ -245,17 +318,18 @@ impl Default for CdConfig {
 impl Default for DvdConfig {
     fn default() -> Self {
         Self {
-            codec: "h265".to_string(),
+            codec: VideoCodec::H265,
             crf: 20,
-            speed: "medium".to_string(),
+            speed: Speed::Medium,
+            ten_bit: false,
             auto_deinterlace: true,
-            deinterlace_method: "bwdif".to_string(),
+            deinterlace_method: DeinterlaceMethod::Bwdif,
             audio_passthrough: true,
-            audio_transcode_codec: "aac".to_string(),
+            audio_transcode_codec: AudioCodec::Aac,
             audio_transcode_bitrate: 256,
-            subtitle_mode: "passthrough".to_string(),
+            subtitle_mode: SubtitleMode::Passthrough,
             ocr_languages: vec!["fra".to_string(), "eng".to_string()],
-            container: "mkv".to_string(),
+            container: Container::Mkv,
             naming: "{title} ({year})/{title} ({year})".to_string(),
         }
     }
@@ -264,9 +338,9 @@ impl Default for DvdConfig {
 impl Default for BlurayConfig {
     fn default() -> Self {
         Self {
-            codec: "h265".to_string(),
+            codec: VideoCodec::H265,
             crf: 18,
-            speed: "slow".to_string(),
+            speed: Speed::Slow,
             ten_bit: true,
             audio_hd_passthrough: true,
             aacs_keydb_path: PathBuf::from("~/.config/aacs/KEYDB.cfg"),
@@ -319,10 +393,40 @@ mod tests {
     }
 
     #[test]
-    fn default_config_roundtrips() {
+    fn default_config_roundtrips_and_validates() {
         let config = Config::default();
+        config.validate().unwrap();
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.general.output_dir, config.general.output_dir);
+        assert_eq!(back.dvd.codec, VideoCodec::H265);
+    }
+
+    #[test]
+    fn unknown_enum_value_lists_allowed_values() {
+        let err = toml::from_str::<Config>("[dvd]\ncodec = \"h266\"\n").unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("h266"), "{msg}");
+        assert!(msg.contains("h265"), "{msg}");
+    }
+
+    #[test]
+    fn out_of_range_crf_is_rejected() {
+        let config: Config = toml::from_str("[dvd]\ncrf = 60\n").unwrap();
+        assert!(matches!(config.validate(), Err(ConfigError::Invalid(_))));
+    }
+
+    #[test]
+    fn partial_file_keeps_defaults() {
+        let config: Config = toml::from_str("[cd]\nflac_level = 5\n").unwrap();
+        assert_eq!(config.cd.flac_level, 5);
+        assert_eq!(config.cd.format, CdFormat::Flac);
+        assert_eq!(config.dvd.crf, 20);
+    }
+
+    #[test]
+    fn load_missing_file_gives_defaults() {
+        let c = Config::load(Path::new("/nonexistent/discogre.toml")).unwrap();
+        assert_eq!(c.general.default_profile, "standard");
     }
 }
