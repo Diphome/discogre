@@ -1,0 +1,29 @@
+[package]
+name = "discogre"
+description = "Outil tout-en-un de rip DVD, Blu-ray et CD audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "discogre"
+path = "src/main.rs"
+
+[dependencies]
+discogre-core = { workspace = true }
+discogre-detect = { workspace = true }
+discogre-config = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+indicatif = { workspace = true }
+anyhow = { workspace = true }
+
+[features]
+default = ["tui"]
+tui = ["dep:discogre-tui"]
+
+[dependencies.discogre-tui]
+workspace = true
+optional = true

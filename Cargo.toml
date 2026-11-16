@@ -1,0 +1,73 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/discogre-core",
+    "crates/discogre-detect",
+    "crates/discogre-decrypt",
+    "crates/discogre-dvd",
+    "crates/discogre-bluray",
+    "crates/discogre-cd",
+    "crates/discogre-encode",
+    "crates/discogre-metadata",
+    "crates/discogre-verify",
+    "crates/discogre-subtitle",
+    "crates/discogre-rescue",
+    "crates/discogre-config",
+    "crates/discogre-tui",
+    "crates/discogre-api",
+    "crates/discogre-cli",
+    "ffi/libaacs-sys",
+    "ffi/libbdplus-sys",
+    "ffi/libbluray-sys",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/TODO/discogre"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Internal crates
+discogre-core = { path = "crates/discogre-core" }
+discogre-detect = { path = "crates/discogre-detect" }
+discogre-decrypt = { path = "crates/discogre-decrypt" }
+discogre-dvd = { path = "crates/discogre-dvd" }
+discogre-bluray = { path = "crates/discogre-bluray" }
+discogre-cd = { path = "crates/discogre-cd" }
+discogre-encode = { path = "crates/discogre-encode" }
+discogre-metadata = { path = "crates/discogre-metadata" }
+discogre-verify = { path = "crates/discogre-verify" }
+discogre-subtitle = { path = "crates/discogre-subtitle" }
+discogre-rescue = { path = "crates/discogre-rescue" }
+discogre-config = { path = "crates/discogre-config" }
+discogre-tui = { path = "crates/discogre-tui" }
+discogre-api = { path = "crates/discogre-api" }
+
+# FFI
+libaacs-sys = { path = "ffi/libaacs-sys" }
+libbdplus-sys = { path = "ffi/libbdplus-sys" }
+libbluray-sys = { path = "ffi/libbluray-sys" }
+
+# External
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+reqwest = { version = "0.12", features = ["json"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ratatui = "0.29"
+crossterm = "0.28"
+indicatif = "0.17"
+nix = { version = "0.29", features = ["ioctl", "fs"] }
+crc32fast = "1"
+sha2 = "0.10"
+image = "0.25"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tempfile = "3"
+axum = "0.8"

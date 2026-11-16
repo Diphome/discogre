@@ -1,0 +1,12 @@
+[package]
+name = "discogre-config"
+description = "Parsing TOML, presets, profils utilisateur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }

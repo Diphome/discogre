@@ -1,0 +1,12 @@
+[package]
+name = "discogre-bluray"
+description = "Parsing BDMV/index.bdmv, sélection playlists Blu-ray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+discogre-decrypt = { workspace = true }
+libbluray-sys = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }

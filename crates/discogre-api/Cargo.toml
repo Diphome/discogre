@@ -1,0 +1,16 @@
+[package]
+name = "discogre-api"
+description = "API REST axum pour future GUI web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+discogre-core = { workspace = true }
+discogre-config = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }

@@ -1,0 +1,15 @@
+[package]
+name = "discogre-tui"
+description = "Interface TUI ratatui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+discogre-core = { workspace = true }
+discogre-config = { workspace = true }
+ratatui = { workspace = true }
+crossterm = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }

@@ -1,0 +1,13 @@
+[package]
+name = "discogre-verify"
+description = "AccurateRip, CTDB, checksums, intégrité post-encode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest = { workspace = true }
+crc32fast = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }

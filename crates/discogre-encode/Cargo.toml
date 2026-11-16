@@ -1,0 +1,11 @@
+[package]
+name = "discogre-encode"
+description = "Pilotage ffmpeg pour encodage vidéo/audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tracing = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }

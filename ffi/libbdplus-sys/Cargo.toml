@@ -1,0 +1,11 @@
+[package]
+name = "libbdplus-sys"
+description = "Bindings FFI bruts pour libbdplus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "libbdplus"
+
+[build-dependencies]
+bindgen = "0.73"
+pkg-config = "0.3"

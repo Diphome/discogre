@@ -1,0 +1,11 @@
+[package]
+name = "discogre-detect"
+description = "Détection de disque : type, label, taille, filesystem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nix = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
