@@ -193,7 +193,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::from(exit::MISSING_DEP));
             }
         }
-        Some(Commands::Info { json }) => info::run(&device, json)?,
+        Some(Commands::Info { json }) => info::run(&device, &config, json)?,
         Some(Commands::Rip {
             title,
             tracks,
@@ -220,7 +220,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Some(Commands::Tui) => {
             #[cfg(feature = "tui")]
             {
-                anyhow::bail!("interface TUI non implémentée (v0.4)")
+                discogre_tui::run(config, device)?;
             }
             #[cfg(not(feature = "tui"))]
             {
