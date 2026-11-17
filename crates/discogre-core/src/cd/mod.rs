@@ -346,6 +346,7 @@ pub fn rip_cd(job: &CdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, Cor
             ctx.warn(format!("éjection impossible : {e}"));
         }
     }
+    ctx.drive_released();
 
     // --- AccurateRip
     if cfg.cd.accuraterip {

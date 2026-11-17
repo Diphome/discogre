@@ -6,20 +6,36 @@ mod ui;
 
 pub use app::App;
 
-use app::{Action, Msg};
+use app::{Action, JobId, Msg};
 use crossterm::event::{self, Event, KeyEventKind};
 use discogre_config::Config;
 use discogre_core::{CancelToken, ProgressEvent, ProgressSink, run_job};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-struct ChanSink(Sender<Msg>);
+struct ChanSink(JobId, Sender<Msg>);
 
 impl ProgressSink for ChanSink {
     fn update(&self, event: ProgressEvent) {
-        let _ = self.0.send(Msg::Event(event));
+        let _ = self.1.send(Msg::Event(self.0, event));
     }
+}
+
+/// Lance `rip` dans un thread ; le résultat arrive en `Msg::JobDone`.
+fn spawn_job<F>(id: JobId, tx: &Sender<Msg>, temp_dir: PathBuf, token: CancelToken, rip: F)
+where
+    F: FnOnce(&discogre_core::Ctx, &mut discogre_core::WorkDir) -> discogre_core::Result<PathBuf>
+        + Send
+        + 'static,
+{
+    let tx = tx.clone();
+    std::thread::spawn(move || {
+        let sink = ChanSink(id, tx.clone());
+        let r = run_job(&temp_dir, &sink, &token, rip);
+        let _ = tx.send(Msg::JobDone(id, r.map_err(|e| e.to_string())));
+    });
 }
 
 /// Redirige stderr (bibliothèques C, journaux) vers un fichier pendant la
@@ -58,6 +74,7 @@ impl Drop for StderrRedirect {
 /// des outils sont écrits dans `<temp_dir>/tui.log`.
 pub fn run(config: Config, device: PathBuf) -> anyhow::Result<()> {
     let log_path = config.general.temp_dir.join("tui.log");
+    discogre_core::set_parallel_encodes(config.general.parallel_encodes);
     // `init` installe un hook de panique qui restaure le terminal.
     let mut terminal = ratatui::init();
     let redirect = StderrRedirect::to(&log_path);
@@ -75,7 +92,7 @@ fn event_loop(
     let (tx, rx) = mpsc::channel::<Msg>();
     let mut app = App::new(config, device);
     app.set_drives(discogre_detect::OpticalDrive::scan());
-    let mut cancel: Option<CancelToken> = None;
+    let mut tokens: HashMap<JobId, CancelToken> = HashMap::new();
 
     while app.running {
         terminal.draw(|f| ui::draw(f, &app))?;
@@ -84,16 +101,12 @@ fn event_loop(
                 Event::Key(k) if k.kind == KeyEventKind::Press => {
                     if let Some(action) = app.on_key(k) {
                         match action {
-                            Action::Quit => {
-                                if let Some(c) = &cancel {
-                                    c.cancel();
-                                }
-                            }
+                            Action::Quit => tokens.values().for_each(CancelToken::cancel),
                             Action::RefreshDrives => {
                                 app.set_drives(discogre_detect::OpticalDrive::scan())
                             }
-                            Action::Cancel => {
-                                if let Some(c) = &cancel {
+                            Action::Cancel(id) => {
+                                if let Some(c) = tokens.get(&id) {
                                     c.cancel();
                                 }
                             }
@@ -106,34 +119,20 @@ fn event_loop(
                                     let _ = tx.send(Msg::Analysis(r));
                                 });
                             }
-                            Action::StartDvd(job) => {
+                            Action::StartDvd(id, job) => {
                                 let token = CancelToken::new();
-                                cancel = Some(token.clone());
-                                let tx = tx.clone();
-                                std::thread::spawn(move || {
-                                    let sink = ChanSink(tx.clone());
-                                    let r = run_job(
-                                        &job.config.general.temp_dir,
-                                        &sink,
-                                        &token,
-                                        |ctx, work| discogre_core::dvd::rip_dvd(&job, ctx, work),
-                                    );
-                                    let _ = tx.send(Msg::JobDone(r.map_err(|e| e.to_string())));
+                                tokens.insert(id, token.clone());
+                                let temp = job.config.general.temp_dir.clone();
+                                spawn_job(id, &tx, temp, token, move |ctx, work| {
+                                    discogre_core::dvd::rip_dvd(&job, ctx, work)
                                 });
                             }
-                            Action::StartCd(job) => {
+                            Action::StartCd(id, job) => {
                                 let token = CancelToken::new();
-                                cancel = Some(token.clone());
-                                let tx = tx.clone();
-                                std::thread::spawn(move || {
-                                    let sink = ChanSink(tx.clone());
-                                    let r = run_job(
-                                        &job.config.general.temp_dir,
-                                        &sink,
-                                        &token,
-                                        |ctx, work| discogre_core::cd::rip_cd(&job, ctx, work),
-                                    );
-                                    let _ = tx.send(Msg::JobDone(r.map_err(|e| e.to_string())));
+                                tokens.insert(id, token.clone());
+                                let temp = job.config.general.temp_dir.clone();
+                                spawn_job(id, &tx, temp, token, move |ctx, work| {
+                                    discogre_core::cd::rip_cd(&job, ctx, work)
                                 });
                             }
                         }
@@ -143,16 +142,33 @@ fn event_loop(
                 _ => {}
             }
         }
+        let mut refresh = false;
         while let Ok(msg) = rx.try_recv() {
-            if matches!(msg, Msg::JobDone(_)) {
-                cancel = None;
+            match &msg {
+                Msg::JobDone(id, _) => {
+                    tokens.remove(id);
+                    refresh = true;
+                }
+                Msg::Event(_, ProgressEvent::DriveReleased) => refresh = true,
+                _ => {}
             }
             app.on_msg(msg);
         }
+        if refresh {
+            app.set_drives(discogre_detect::OpticalDrive::scan());
+        }
     }
-    // Quitter pendant un rip : laisser le temps aux processus enfants de s'arrêter.
-    if cancel.is_some() {
-        let _ = rx.recv_timeout(Duration::from_secs(10));
+    // Quitter pendant des rips : laisser le temps aux processus enfants de s'arrêter.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !tokens.is_empty() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(Msg::JobDone(id, _)) => {
+                tokens.remove(&id);
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
     }
     Ok(())
 }

@@ -11,23 +11,49 @@ use discogre_metadata::AlbumMetadata;
 use std::path::PathBuf;
 use std::time::Instant;
 
+/// Identifiant d'un rip lancé depuis la TUI.
+pub type JobId = u64;
+
 /// Message reçu des threads de travail.
 #[derive(Debug)]
 pub enum Msg {
     Analysis(Result<Analysis, String>),
-    Event(ProgressEvent),
-    JobDone(Result<PathBuf, String>),
+    Event(JobId, ProgressEvent),
+    JobDone(JobId, Result<PathBuf, String>),
 }
 
 /// Action demandée à la boucle principale.
 #[derive(Debug)]
 pub enum Action {
+    /// Quitter en annulant les rips en cours.
     Quit,
     RefreshDrives,
     Analyze(PathBuf),
-    StartDvd(Box<DvdJob>),
-    StartCd(Box<CdJob>),
-    Cancel,
+    StartDvd(JobId, Box<DvdJob>),
+    StartCd(JobId, Box<CdJob>),
+    Cancel(JobId),
+}
+
+/// Un rip et son avancement.
+pub struct JobView {
+    pub id: JobId,
+    pub drive: PathBuf,
+    /// Le rip lit encore le disque.
+    pub drive_busy: bool,
+    pub view: ProgressView,
+    pub result: Option<Result<PathBuf, String>>,
+}
+
+impl JobView {
+    pub fn is_running(&self) -> bool {
+        self.result.is_none()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HomeFocus {
+    Sources,
+    Jobs,
 }
 
 #[derive(Debug, Clone)]
@@ -265,6 +291,9 @@ impl ProgressView {
                 self.log.push(format!("→ {}", output_path.display()))
             }
             ProgressEvent::Error(e) => self.log.push(format!("✗ {e}")),
+            ProgressEvent::DriveReleased => self
+                .log
+                .push("lecteur libéré : Échap pour ripper un autre disque".into()),
             ProgressEvent::DiscMap(m) => self.disc = Some((m, 0.0)),
             ProgressEvent::DiscRead(f) => {
                 if let Some((_, read)) = &mut self.disc {
@@ -285,11 +314,8 @@ pub enum Screen {
     },
     Dvd(Box<DvdView>),
     Cd(Box<CdView>),
-    Progress(Box<ProgressView>),
-    Done {
-        result: Result<PathBuf, String>,
-        log: Vec<String>,
-    },
+    /// Détail d'un rip (en cours ou terminé).
+    Job(JobId),
 }
 
 pub struct App {
@@ -303,6 +329,12 @@ pub struct App {
     /// Message d'état (erreur d'analyse…) affiché sur l'accueil.
     pub notice: Option<String>,
     pub running: bool,
+    pub jobs: Vec<JobView>,
+    next_job: JobId,
+    pub home_focus: HomeFocus,
+    pub job_cursor: usize,
+    /// Premier `q` pendant des rips : le second quitte.
+    quit_armed: bool,
 }
 
 impl App {
@@ -326,7 +358,49 @@ impl App {
             screen: Screen::Home { cursor: 0 },
             notice: None,
             running: true,
+            jobs: Vec::new(),
+            next_job: 1,
+            home_focus: HomeFocus::Sources,
+            job_cursor: 0,
+            quit_armed: false,
         }
+    }
+
+    pub fn job(&self, id: JobId) -> Option<&JobView> {
+        self.jobs.iter().find(|j| j.id == id)
+    }
+
+    fn job_mut(&mut self, id: JobId) -> Option<&mut JobView> {
+        self.jobs.iter_mut().find(|j| j.id == id)
+    }
+
+    pub fn running_jobs(&self) -> usize {
+        self.jobs.iter().filter(|j| j.is_running()).count()
+    }
+
+    /// Un rip en cours lit-il ce lecteur ?
+    pub fn drive_busy(&self, path: &std::path::Path) -> bool {
+        self.jobs
+            .iter()
+            .any(|j| j.is_running() && j.drive_busy && j.drive == path)
+    }
+
+    fn add_job(&mut self, drive: PathBuf, view: ProgressView) -> JobId {
+        let id = self.next_job;
+        self.next_job += 1;
+        self.jobs.push(JobView {
+            id,
+            drive,
+            drive_busy: true,
+            view,
+            result: None,
+        });
+        self.screen = Screen::Job(id);
+        id
+    }
+
+    fn go_home(&mut self) {
+        self.screen = Screen::Home { cursor: 0 };
     }
 
     /// Lecteurs détectés ; la source demandée est ajoutée si ce n'est pas un lecteur listé.
@@ -371,17 +445,22 @@ impl App {
                 self.notice = Some(e);
                 self.screen = Screen::Home { cursor: 0 };
             }
-            Msg::Event(e) => {
-                if let Screen::Progress(p) = &mut self.screen {
-                    p.apply(e);
+            Msg::Event(id, e) => {
+                if let Some(j) = self.job_mut(id) {
+                    if matches!(e, ProgressEvent::DriveReleased) {
+                        j.drive_busy = false;
+                    }
+                    j.view.apply(e);
                 }
             }
-            Msg::JobDone(result) => {
-                let log = match &mut self.screen {
-                    Screen::Progress(p) => std::mem::take(&mut p.log),
-                    _ => Vec::new(),
-                };
-                self.screen = Screen::Done { result, log };
+            Msg::JobDone(id, result) => {
+                if let Some(j) = self.job_mut(id) {
+                    j.drive_busy = false;
+                    j.result = Some(result);
+                }
+                if self.running_jobs() == 0 {
+                    self.quit_armed = false;
+                }
             }
         }
     }
@@ -393,22 +472,54 @@ impl App {
             return self.on_edit_key(key);
         }
         if ctrl_c || key.code == KeyCode::Char('q') {
-            return match &mut self.screen {
-                // Pendant un rip : la première demande annule, la seconde quitte.
-                Screen::Progress(p) if !p.cancelling => {
-                    p.cancelling = true;
-                    Some(Action::Cancel)
-                }
-                _ => {
-                    self.running = false;
-                    Some(Action::Quit)
-                }
-            };
+            let n = self.running_jobs();
+            // Rips en cours : la première demande prévient, la seconde annule et quitte.
+            if n > 0 && !self.quit_armed {
+                self.quit_armed = true;
+                self.notice = Some(format!(
+                    "{n} rip(s) en cours : q de nouveau pour les annuler et quitter"
+                ));
+                return None;
+            }
+            self.running = false;
+            return Some(Action::Quit);
         }
+        self.quit_armed = false;
         let up = matches!(key.code, KeyCode::Up | KeyCode::Char('k'));
         let down = matches!(key.code, KeyCode::Down | KeyCode::Char('j'));
         let n_drives = self.drives.len();
+        let n_jobs = self.jobs.len();
+        if n_jobs == 0 {
+            self.home_focus = HomeFocus::Sources;
+        }
+        self.job_cursor = self.job_cursor.min(n_jobs.saturating_sub(1));
         match &mut self.screen {
+            Screen::Home { cursor } if self.home_focus == HomeFocus::Jobs => {
+                if up {
+                    self.job_cursor = self.job_cursor.saturating_sub(1);
+                } else if down && self.job_cursor + 1 < n_jobs {
+                    self.job_cursor += 1;
+                }
+                let _ = cursor;
+                match key.code {
+                    KeyCode::Tab => self.home_focus = HomeFocus::Sources,
+                    KeyCode::Char('r') => return Some(Action::RefreshDrives),
+                    KeyCode::Enter => {
+                        let id = self.jobs.get(self.job_cursor)?.id;
+                        self.screen = Screen::Job(id);
+                    }
+                    KeyCode::Char('d') | KeyCode::Delete
+                        if self
+                            .jobs
+                            .get(self.job_cursor)
+                            .is_some_and(|j| !j.is_running()) =>
+                    {
+                        self.jobs.remove(self.job_cursor);
+                    }
+                    _ => {}
+                }
+                None
+            }
             Screen::Home { cursor } => {
                 if up {
                     *cursor = cursor.saturating_sub(1);
@@ -416,9 +527,20 @@ impl App {
                     *cursor += 1;
                 }
                 match key.code {
+                    KeyCode::Tab if n_jobs > 0 => {
+                        self.home_focus = HomeFocus::Jobs;
+                        None
+                    }
                     KeyCode::Char('r') => Some(Action::RefreshDrives),
                     KeyCode::Enter => {
                         let path = self.drives.get(*cursor).map(|d| d.path.clone())?;
+                        if self.drive_busy(&path) {
+                            self.notice = Some(format!(
+                                "{} est en cours de lecture par un rip",
+                                path.display()
+                            ));
+                            return None;
+                        }
                         self.notice = None;
                         self.screen = Screen::Analyzing {
                             device: path.clone(),
@@ -433,7 +555,7 @@ impl App {
             Screen::Dvd(v) => {
                 match key.code {
                     KeyCode::Esc => {
-                        self.screen = Screen::Home { cursor: 0 };
+                        self.go_home();
                         return None;
                     }
                     KeyCode::Tab => {
@@ -487,7 +609,7 @@ impl App {
                     v.cursor += 1;
                 }
                 match key.code {
-                    KeyCode::Esc => self.screen = Screen::Home { cursor: 0 },
+                    KeyCode::Esc => self.go_home(),
                     KeyCode::Char(' ') => {
                         if let Some(b) = v.selected.get_mut(v.cursor) {
                             *b = !*b;
@@ -522,19 +644,30 @@ impl App {
                 }
                 None
             }
-            Screen::Progress(p) => {
-                if key.code == KeyCode::Char('c') && !p.cancelling {
-                    p.cancelling = true;
-                    return Some(Action::Cancel);
+            Screen::Job(id) => {
+                let id = *id;
+                match key.code {
+                    KeyCode::Char('c') => {
+                        let j = self.job_mut(id)?;
+                        if j.is_running() && !j.view.cancelling {
+                            j.view.cancelling = true;
+                            return Some(Action::Cancel(id));
+                        }
+                        None
+                    }
+                    // Le rip continue en arrière-plan.
+                    KeyCode::Esc | KeyCode::Enter => {
+                        let finished = self.job(id).is_some_and(|j| !j.is_running());
+                        if key.code == KeyCode::Enter && !finished {
+                            return None;
+                        }
+                        self.home_focus = HomeFocus::Jobs;
+                        self.job_cursor = self.jobs.iter().position(|j| j.id == id).unwrap_or(0);
+                        self.go_home();
+                        Some(Action::RefreshDrives)
+                    }
+                    _ => None,
                 }
-                None
-            }
-            Screen::Done { .. } => {
-                if matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
-                    self.screen = Screen::Home { cursor: 0 };
-                    return Some(Action::RefreshDrives);
-                }
-                None
             }
         }
     }
@@ -588,7 +721,7 @@ impl App {
         );
         job.streams = v.selection();
         let name = v.analysis.display_name().unwrap_or_else(|| "DVD".into());
-        self.screen = Screen::Progress(Box::new(ProgressView::new(
+        let view = ProgressView::new(
             format!(
                 "{name} — titre {} (profil {})",
                 title.index,
@@ -601,8 +734,9 @@ impl App {
                 Stage::Verify,
                 Stage::Tag,
             ],
-        )));
-        Some(Action::StartDvd(Box::new(job)))
+        );
+        let id = self.add_job(job.source.clone(), view);
+        Some(Action::StartDvd(id, Box::new(job)))
     }
 
     fn start_cd(&mut self) -> Option<Action> {
@@ -629,7 +763,7 @@ impl App {
         );
         job.album = v.album.clone();
         let title = format!("{} — {}", v.album.artist, v.album.title);
-        self.screen = Screen::Progress(Box::new(ProgressView::new(
+        let view = ProgressView::new(
             title,
             &[
                 Stage::Metadata,
@@ -638,8 +772,9 @@ impl App {
                 Stage::Encode,
                 Stage::Tag,
             ],
-        )));
-        Some(Action::StartCd(Box::new(job)))
+        );
+        let id = self.add_job(job.device.clone(), view);
+        Some(Action::StartCd(id, Box::new(job)))
     }
 }
 
@@ -720,48 +855,97 @@ pub(crate) mod tests {
         );
         a.on_key(key(KeyCode::Char('a')));
         a.on_key(key(KeyCode::Esc));
-        let Some(Action::StartCd(job)) = a.on_key(key(KeyCode::Enter)) else {
+        let Some(Action::StartCd(_, job)) = a.on_key(key(KeyCode::Enter)) else {
             panic!("rip CD attendu");
         };
         assert_eq!(job.tracks, [1, 3]);
         assert_eq!(job.album.track(1).unwrap().title, "Intro q");
         assert_eq!(job.album.title, "Album inconnu", "édition annulée");
-        assert!(matches!(a.screen, Screen::Progress(_)));
+        assert!(matches!(a.screen, Screen::Job(1)));
     }
 
     #[test]
     fn progress_events_cancel_and_done() {
         let mut a = app();
         a.on_msg(Msg::Analysis(Ok(Analysis::Cd(cd_analysis()))));
-        a.on_key(key(KeyCode::Enter));
-        a.on_msg(Msg::Event(ProgressEvent::StageChanged(Stage::Extract)));
-        a.on_msg(Msg::Event(ProgressEvent::Progress {
-            current: 10,
-            total: 100,
-            message: "piste 1".into(),
-        }));
-        a.on_msg(Msg::Event(ProgressEvent::Warning("rayure".into())));
-        if let Screen::Progress(p) = &a.screen {
-            assert_eq!(p.current, 10);
-            assert!(p.stages.contains(&(Stage::Extract, StageState::Running)));
-            assert_eq!(p.log, ["⚠ rayure"]);
-        } else {
-            panic!();
-        }
-        assert!(matches!(
-            a.on_key(key(KeyCode::Char('q'))),
-            Some(Action::Cancel)
-        ));
-        assert!(a.running, "la première demande annule seulement");
-        a.on_msg(Msg::JobDone(Err("opération annulée".into())));
-        let Screen::Done { result, log } = &a.screen else {
+        let Some(Action::StartCd(id, _)) = a.on_key(key(KeyCode::Enter)) else {
             panic!()
         };
-        assert!(result.is_err());
-        assert_eq!(log.len(), 1);
+        a.on_msg(Msg::Event(id, ProgressEvent::StageChanged(Stage::Extract)));
+        a.on_msg(Msg::Event(
+            id,
+            ProgressEvent::Progress {
+                current: 10,
+                total: 100,
+                message: "piste 1".into(),
+            },
+        ));
+        a.on_msg(Msg::Event(id, ProgressEvent::Warning("rayure".into())));
+        a.on_msg(Msg::Event(99, ProgressEvent::Warning("autre rip".into())));
+        let p = &a.job(id).unwrap().view;
+        assert_eq!(p.current, 10);
+        assert!(p.stages.contains(&(Stage::Extract, StageState::Running)));
+        assert_eq!(p.log, ["⚠ rayure"]);
+        assert!(matches!(
+            a.on_key(key(KeyCode::Char('c'))),
+            Some(Action::Cancel(i)) if i == id
+        ));
+        assert!(
+            a.on_key(key(KeyCode::Char('c'))).is_none(),
+            "une seule annulation"
+        );
+        // q : avertit d'abord, puis quitte.
+        assert!(a.on_key(key(KeyCode::Char('q'))).is_none());
+        assert!(a.running && a.notice.is_some());
+        a.on_msg(Msg::JobDone(id, Err("opération annulée".into())));
+        assert!(matches!(a.job(id).unwrap().result, Some(Err(_))));
         assert!(matches!(
             a.on_key(key(KeyCode::Enter)),
             Some(Action::RefreshDrives)
         ));
+        assert!(matches!(a.screen, Screen::Home { .. }));
+        assert_eq!(a.home_focus, HomeFocus::Jobs);
+        // Rip terminé : retiré avec d ; q quitte directement.
+        a.on_key(key(KeyCode::Char('d')));
+        assert!(a.jobs.is_empty());
+        assert!(matches!(
+            a.on_key(key(KeyCode::Char('q'))),
+            Some(Action::Quit)
+        ));
+    }
+
+    #[test]
+    fn second_disc_while_first_encodes() {
+        let mut a = app();
+        a.on_msg(Msg::Analysis(Ok(Analysis::Cd(cd_analysis()))));
+        let Some(Action::StartCd(first, _)) = a.on_key(key(KeyCode::Enter)) else {
+            panic!()
+        };
+        // Retour à l'accueil pendant l'extraction : le lecteur est occupé.
+        a.on_key(key(KeyCode::Esc));
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.home_focus, HomeFocus::Sources);
+        assert!(a.on_key(key(KeyCode::Enter)).is_none());
+        assert!(a.notice.as_deref().unwrap().contains("en cours de lecture"));
+
+        // Extraction finie : le lecteur est libre, le rip continue.
+        a.on_msg(Msg::Event(
+            first,
+            ProgressEvent::StageChanged(Stage::Encode),
+        ));
+        a.on_msg(Msg::Event(first, ProgressEvent::DriveReleased));
+        assert!(matches!(
+            a.on_key(key(KeyCode::Enter)),
+            Some(Action::Analyze(_))
+        ));
+        a.on_msg(Msg::Analysis(Ok(Analysis::Cd(cd_analysis()))));
+        let Some(Action::StartCd(second, _)) = a.on_key(key(KeyCode::Enter)) else {
+            panic!()
+        };
+        assert_ne!(first, second);
+        assert_eq!(a.running_jobs(), 2);
+        a.on_msg(Msg::JobDone(first, Ok("/rips/A".into())));
+        assert_eq!(a.running_jobs(), 1);
+        assert!(a.job(second).unwrap().drive_busy);
     }
 }

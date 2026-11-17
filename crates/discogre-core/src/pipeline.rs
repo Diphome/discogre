@@ -32,6 +32,10 @@ impl Ctx<'_> {
         self.sink.update(ProgressEvent::DiscRead(fraction));
     }
 
+    pub fn drive_released(&self) {
+        self.sink.update(ProgressEvent::DriveReleased);
+    }
+
     pub fn warn(&self, msg: impl Into<String>) {
         let msg = msg.into();
         tracing::debug!("avertissement : {msg}");
