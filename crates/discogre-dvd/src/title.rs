@@ -20,6 +20,17 @@ pub struct DvdTitle {
     pub cells: Vec<(u32, u32)>,
     /// Taille estimée (somme des cellules).
     pub size_bytes: u64,
+    /// Cellules lues, dans l'ordre, en secteurs absolus du disque.
+    #[serde(skip)]
+    pub extents: Vec<Extent>,
+}
+
+/// Plage de secteurs absolus (bornes incluses) et sa durée de lecture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Extent {
+    pub first: u64,
+    pub last: u64,
+    pub duration_secs: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -59,11 +70,23 @@ impl DvdTitle {
             .map(|n| vts.pgcs.get(usize::from(*n).checked_sub(1)?))
             .collect::<Option<Vec<_>>>()?;
         let first = pgcs.first()?;
-        let cells: Vec<(u32, u32)> = pgcs
+        let played: Vec<_> = pgcs
             .iter()
             .flat_map(|p| p.cells.iter())
             .filter(|c| !c.is_secondary_angle())
+            .collect();
+        let cells: Vec<(u32, u32)> = played
+            .iter()
             .map(|c| (c.first_sector, c.last_sector))
+            .collect();
+        let base = u64::from(entry.vts_start_sector) + u64::from(vts.vobs_sector);
+        let extents = played
+            .iter()
+            .map(|c| Extent {
+                first: base + u64::from(c.first_sector),
+                last: base + u64::from(c.last_sector.max(c.first_sector)),
+                duration_secs: c.duration_secs,
+            })
             .collect();
         let size_bytes = cells
             .iter()
@@ -115,6 +138,7 @@ impl DvdTitle {
             subtitle_streams,
             cells,
             size_bytes,
+            extents,
         })
     }
 

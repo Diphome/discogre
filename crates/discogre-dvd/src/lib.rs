@@ -1,6 +1,7 @@
 //! Analyse des DVD vidéo : lecture des IFO via libdvdread, construction des
 //! titres et choix du titre principal.
 
+pub mod geometry;
 pub mod ifo;
 mod reader;
 pub mod select;
@@ -9,15 +10,18 @@ pub mod title;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub use geometry::Geometry;
 pub use reader::Reader;
 pub use select::{Selection, select_main};
-pub use title::{AudioStream, DvdTitle, SubtitleStream, format_duration};
+pub use title::{AudioStream, DvdTitle, Extent, SubtitleStream, format_duration};
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DvdDisc {
     pub source: PathBuf,
     pub volume_label: Option<String>,
     pub titles: Vec<DvdTitle>,
+    /// Taille et couches ; `None` pour un dossier VIDEO_TS.
+    pub geometry: Option<Geometry>,
     /// Problèmes non bloquants rencontrés pendant l'analyse.
     pub warnings: Vec<String>,
 }
@@ -63,6 +67,7 @@ impl DvdDisc {
         Ok(Self {
             source: source.to_path_buf(),
             volume_label: reader.volume_label(),
+            geometry: Geometry::probe(source),
             titles,
             warnings,
         })

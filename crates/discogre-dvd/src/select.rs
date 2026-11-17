@@ -141,6 +141,7 @@ pub mod tests_support {
             subtitle_streams: vec![],
             cells: vec![],
             size_bytes: 0,
+            extents: vec![],
         }
     }
 }
@@ -179,6 +180,7 @@ mod tests {
             subtitle_streams: vec![],
             cells,
             size_bytes,
+            extents: vec![],
         }
     }
 

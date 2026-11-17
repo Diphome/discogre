@@ -73,6 +73,9 @@ Codes de sortie : `0` succès, `1` erreur, `2` usage, `3` aucun disque,
   (`Tab` change de panneau, `Espace` coche), `p` change de profil ;
 - **CD** : édition MusicBrainz (`m`), pistes, titres modifiables (`e` piste,
   `a` album, `A` artiste) ;
+- pendant l'extraction d'un DVD, le disque est dessiné vu de dessus : la
+  lecture du titre y progresse anneau par anneau (couches 0 et 1 côte à côte
+  sur un double couche si le terminal fait au moins ~130 colonnes) ;
 - `Entrée` lance le rip, `c` l'annule. Les messages des outils sont écrits
   dans `~/.cache/discogre/tui.log`.
 

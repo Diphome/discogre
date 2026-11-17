@@ -84,6 +84,8 @@ pub struct DvdJob {
     /// Métadonnées déjà choisies (TUI) ; sinon recherche TMDb automatique.
     pub movie: Option<MovieMetadata>,
     pub streams: StreamSelection,
+    /// Taille et couches du disque, pour la carte de lecture.
+    pub geometry: Option<discogre_dvd::Geometry>,
 }
 
 impl DvdJob {
@@ -102,6 +104,7 @@ impl DvdJob {
             eject,
             movie: None,
             streams: StreamSelection::default(),
+            geometry: analysis.disc.geometry,
         }
     }
 }
@@ -229,14 +232,25 @@ pub fn rip_dvd(job: &DvdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, C
     let maps = remux_maps(job, ctx);
     let args = discogre_dvd::remux_args(&job.source, title.index, &remux, &maps, &metadata);
     let total = title.duration_secs.max(1.0) as u64;
+    let map = crate::DiscMap::new(title, job.geometry);
+    let map_secs = map
+        .as_ref()
+        .map(|m| m.total_secs())
+        .filter(|s| *s > 0.0)
+        .unwrap_or(title.duration_secs.max(1.0));
+    if let Some(m) = map {
+        ctx.disc_map(m);
+    }
     discogre_encode::run_ffmpeg(&args, ctx.cancel, |p| {
         ctx.progress(
             p.out_time_secs as u64,
             total,
             format!("titre {} — {:.1}x", title.index, p.speed),
         );
+        ctx.disc_read(p.out_time_secs / map_secs);
     })
     .map_err(map_extract_error)?;
+    ctx.disc_read(1.0);
 
     if job.eject && job.source_kind == SourceKind::Drive {
         if let Err(e) = discogre_detect::eject(&job.source) {

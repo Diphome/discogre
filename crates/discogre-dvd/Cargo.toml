@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 libdvdread-sys = { workspace = true }
+libc = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }

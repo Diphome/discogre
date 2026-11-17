@@ -1,10 +1,10 @@
-//! Diagnostic : `cargo run -p discogre-dvd --example dvd_dump -- /dev/sr0`
+//! Diagnostic : `cargo run -p discogre-dvd --example dvd_dump -- /dev/sr0 [titre]`
 use discogre_dvd::{DvdDisc, format_duration};
 
 fn main() {
     let path = std::env::args().nth(1).unwrap_or_else(|| "/dev/sr0".into());
     let disc = DvdDisc::open(path.as_ref()).expect("ouverture");
-    println!("label {:?}", disc.volume_label);
+    println!("label {:?} geometry {:?}", disc.volume_label, disc.geometry);
     for t in &disc.titles {
         let sorted = t.cells.windows(2).all(|w| w[1].0 >= w[0].1);
         println!(
@@ -30,6 +30,23 @@ fn main() {
             t.cells.last(),
             if sorted { "MONO" } else { "" }
         );
+    }
+    if let Some(t) = std::env::args()
+        .nth(2)
+        .and_then(|n| disc.title(n.parse().ok()?))
+    {
+        let secs: f64 = t.extents.iter().map(|e| e.duration_secs).sum();
+        println!(
+            "titre {} : {} cellules, {secs:.0} s",
+            t.index,
+            t.extents.len()
+        );
+        for e in &t.extents {
+            println!(
+                "  {:>8} – {:>8}  {:>6.1} s",
+                e.first, e.last, e.duration_secs
+            );
+        }
     }
     for w in &disc.warnings {
         println!("W {w}");

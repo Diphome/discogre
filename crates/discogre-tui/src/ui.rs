@@ -299,7 +299,39 @@ fn draw_cd(f: &mut Frame, area: Rect, v: &CdView) {
     }
 }
 
+/// Largeur minimale du panneau de progression à côté du disque.
+const PROGRESS_MIN_WIDTH: u16 = 40;
+
 fn draw_progress(f: &mut Frame, area: Rect, p: &ProgressView) {
+    let area = match &p.disc {
+        Some((map, read)) => {
+            let avail = area.width.saturating_sub(PROGRESS_MIN_WIDTH + 2);
+            match crate::disc::fit(map, avail, area.height.saturating_sub(2)) {
+                Some((h, n)) => {
+                    let w = h * crate::disc::CHAR_ASPECT * n as u16 + if n == 2 { 2 } else { 0 };
+                    let [disc, rest] =
+                        Layout::horizontal([Constraint::Length(w.max(44) + 4), Constraint::Min(0)])
+                            .areas(area);
+                    let title = match map.progress(*read).current {
+                        Some(s) => format!(
+                            "Disque — secteur {} / {}",
+                            group(s),
+                            group(map.total_sectors)
+                        ),
+                        None if *read >= 1.0 => "Disque — lecture terminée".into(),
+                        None => "Disque".into(),
+                    };
+                    let b = block(&title, false);
+                    let inner = b.inner(disc).inner(ratatui::layout::Margin::new(1, 0));
+                    f.render_widget(b, disc);
+                    crate::disc::render(map, *read, inner, f.buffer_mut(), ACCENT);
+                    rest
+                }
+                None => area,
+            }
+        }
+        None => area,
+    };
     let [stages, gauge, log] = Layout::vertical([
         Constraint::Length(p.stages.len() as u16 + 2),
         Constraint::Length(3),
@@ -351,6 +383,19 @@ fn draw_progress(f: &mut Frame, area: Rect, p: &ProgressView) {
         .map(|l| ListItem::new(l.as_str()))
         .collect();
     f.render_widget(List::new(items).block(block("Journal", false)), log);
+}
+
+/// `1234567` → `1 234 567`.
+fn group(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('\u{202f}');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn draw_done(
@@ -443,6 +488,27 @@ mod tests {
                 && s.contains("▶ Extraction")
                 && s.contains("secteur illisible"),
             "{s}"
+        );
+
+        a.on_msg(Msg::Event(ProgressEvent::DiscMap(discogre_core::DiscMap {
+            total_sectors: 2_000_000,
+            layer_break: None,
+            opposite_track_path: false,
+            extents: vec![discogre_dvd::Extent {
+                first: 0,
+                last: 1_999_999,
+                duration_secs: 100.0,
+            }],
+        })));
+        a.on_msg(Msg::Event(ProgressEvent::DiscRead(0.4)));
+        let s = render(&a);
+        assert!(
+            s.contains("Disque — secteur 800") && s.contains("█") && s.contains("en lecture"),
+            "{s}"
+        );
+        assert!(
+            s.contains("50 % piste 2"),
+            "progression toujours visible : {s}"
         );
 
         a.on_msg(Msg::JobDone(Ok("/rips/Album".into())));

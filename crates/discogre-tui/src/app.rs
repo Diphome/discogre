@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use discogre_config::{BUILTIN_PROFILES, Config};
 use discogre_core::cd::{CdAnalysis, CdJob};
 use discogre_core::dvd::{DvdAnalysis, DvdJob, StreamSelection};
-use discogre_core::{Analysis, ProgressEvent, Stage};
+use discogre_core::{Analysis, DiscMap, ProgressEvent, Stage};
 use discogre_detect::{DriveStatus, OpticalDrive};
 use discogre_dvd::select::MIN_DURATION_SECS;
 use discogre_metadata::AlbumMetadata;
@@ -199,6 +199,8 @@ pub struct ProgressView {
     /// Point de référence pour l'ETA de l'étape courante.
     pub anchor: Option<(Instant, u64)>,
     pub cancelling: bool,
+    /// Carte des secteurs du titre (DVD) et fraction lue.
+    pub disc: Option<(DiscMap, f64)>,
 }
 
 impl ProgressView {
@@ -213,6 +215,7 @@ impl ProgressView {
             started: Instant::now(),
             anchor: None,
             cancelling: false,
+            disc: None,
         }
     }
 
@@ -262,6 +265,12 @@ impl ProgressView {
                 self.log.push(format!("→ {}", output_path.display()))
             }
             ProgressEvent::Error(e) => self.log.push(format!("✗ {e}")),
+            ProgressEvent::DiscMap(m) => self.disc = Some((m, 0.0)),
+            ProgressEvent::DiscRead(f) => {
+                if let Some((_, read)) = &mut self.disc {
+                    *read = f;
+                }
+            }
         }
     }
 }

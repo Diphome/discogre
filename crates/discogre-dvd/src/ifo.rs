@@ -57,6 +57,8 @@ pub struct TitleEntry {
     pub chapters: u16,
     pub vts: u8,
     pub vts_ttn: u8,
+    /// Premier secteur du VTS (`VTS_xx_0.IFO`) sur le disque.
+    pub vts_start_sector: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +83,7 @@ pub fn parse_vmg(data: &[u8]) -> R<Vmg> {
             chapters: b.u16(o + 2)?,
             vts: b.u8(o + 6)?,
             vts_ttn: b.u8(o + 7)?,
+            vts_start_sector: b.u32(o + 8)?,
         });
     }
     Ok(Vmg {
@@ -255,12 +258,15 @@ fn parse_subp_attr(s: &[u8]) -> SubpAttr {
 
 // ---------------------------------------------------------------- VTS
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cell {
     pub block_mode: u8,
     pub block_type: u8,
+    /// Secteurs relatifs au début de `VTSTT_VOBS`.
     pub first_sector: u32,
     pub last_sector: u32,
+    /// Durée de lecture de la cellule.
+    pub duration_secs: f64,
 }
 
 impl Cell {
@@ -306,6 +312,8 @@ pub struct Vts {
     /// Chapitres de chaque titre du VTS (indexé par `vts_ttn - 1`).
     pub ptt: Vec<Vec<Ptt>>,
     pub pgcs: Vec<Pgc>,
+    /// Début de `VTSTT_VOBS` (VTS_xx_1.VOB), relatif au début du VTS.
+    pub vobs_sector: u32,
 }
 
 /// Durée BCD `hh mm ss ff` (2 bits de poids fort de `ff` : cadence).
@@ -337,7 +345,9 @@ pub fn parse_vts(data: &[u8]) -> R<Vts> {
 
     let ptt = parse_ptt_srpt(&b, b.sector_ptr(0xC8)?)?;
     let pgcs = parse_pgcit(&b, b.sector_ptr(0xCC)?)?;
+    let vobs_sector = b.u32(0xC4)?;
     Ok(Vts {
+        vobs_sector,
         video,
         audio,
         subpictures,
@@ -415,6 +425,7 @@ fn parse_pgc(b: &Buf, o: usize) -> R<Pgc> {
                 block_type: (cat >> 4) & 3,
                 first_sector: b.u32(c + 8)?,
                 last_sector: b.u32(c + 20)?,
+                duration_secs: bcd_time([b.u8(c + 4)?, b.u8(c + 5)?, b.u8(c + 6)?, b.u8(c + 7)?]),
             });
         }
     }
@@ -469,6 +480,7 @@ pub(crate) mod build {
             put16(&mut v, o + 2, chapters);
             v[o + 6] = vts;
             v[o + 7] = ttn;
+            put32(&mut v, o + 8, u32::from(vts) * 10_000);
         }
         v
     }
@@ -486,6 +498,7 @@ pub(crate) mod build {
         v[..12].copy_from_slice(b"DVDVIDEO-VTS");
         put32(&mut v, 0xC8, 1);
         put32(&mut v, 0xCC, 2);
+        put32(&mut v, 0xC4, 50);
         v[0x200] = video.0;
         v[0x201] = video.1;
         v[0x203] = audio.len() as u8;
@@ -543,6 +556,7 @@ pub(crate) mod build {
             for (k, &(first, last, btype, bmode)) in p.cells.iter().enumerate() {
                 let c = o + cell_off + k * 24;
                 v[c] = (bmode << 6) | (btype << 4);
+                put32(&mut v, c + 4, (bcd(k as u8 + 1) as u32) << 16);
                 put32(&mut v, c + 8, first);
                 put32(&mut v, c + 20, last);
             }
@@ -592,13 +606,15 @@ mod tests {
                     angles: 1,
                     chapters: 12,
                     vts: 1,
-                    vts_ttn: 1
+                    vts_ttn: 1,
+                    vts_start_sector: 10_000,
                 },
                 TitleEntry {
                     angles: 2,
                     chapters: 1,
                     vts: 1,
-                    vts_ttn: 2
+                    vts_ttn: 2,
+                    vts_start_sector: 10_000,
                 },
             ]
         );
@@ -633,6 +649,8 @@ mod tests {
         assert_eq!(p.cells.len(), 2);
         assert_eq!(p.cells[1].first_sector, 1000);
         assert_eq!(p.cells[1].last_sector, 1999);
+        assert_eq!(p.cells[1].duration_secs, 120.0, "2e cellule : 2 min");
+        assert_eq!(v.vobs_sector, 50);
         assert!(p.audio_available(0) && p.audio_available(1) && !p.audio_available(2));
         assert!(p.subp_available(0) && !p.subp_available(1));
     }

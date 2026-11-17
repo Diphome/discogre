@@ -1,6 +1,7 @@
 //! Interface TUI : boucle d'événements, threads d'analyse et de rip.
 
 pub mod app;
+mod disc;
 mod ui;
 
 pub use app::App;
