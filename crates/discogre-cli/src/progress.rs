@@ -112,7 +112,9 @@ impl ProgressSink for CliSink {
                 self.line(format!("  → {}", output_path.display()));
             }
             ProgressEvent::Error(e) => self.line(format!("  ✗ {e}")),
-            ProgressEvent::DiscMap(_) | ProgressEvent::DiscRead(_) => {}
+            ProgressEvent::DiscMap(_)
+            | ProgressEvent::DiscRead(_)
+            | ProgressEvent::DriveReleased => {}
         }
     }
 }

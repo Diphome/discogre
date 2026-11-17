@@ -1,6 +1,8 @@
 //! Rendu ratatui des écrans.
 
-use crate::app::{App, CdView, DvdFocus, DvdView, ProgressView, Screen, StageState};
+use crate::app::{
+    App, CdView, DvdFocus, DvdView, HomeFocus, JobView, ProgressView, Screen, StageState,
+};
 use discogre_dvd::format_duration;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -41,9 +43,12 @@ pub fn draw(f: &mut Frame, app: &App) {
         Screen::Analyzing { .. } => "Analyse",
         Screen::Dvd(_) => "DVD",
         Screen::Cd(_) => "CD audio",
-        Screen::Progress(_) => "Rip en cours",
-        Screen::Done { .. } => "Terminé",
+        Screen::Job(id) => match app.job(*id) {
+            Some(j) if j.is_running() => "Rip en cours",
+            _ => "Terminé",
+        },
     };
+    let running = app.running_jobs();
     f.render_widget(
         Line::from(vec![
             Span::styled(
@@ -52,10 +57,22 @@ pub fn draw(f: &mut Frame, app: &App) {
             ),
             Span::raw(format!(" {screen_name}")),
             Span::raw(format!("   profil : {}", app.profile_name())).dim(),
+            Span::raw(if running > 0 {
+                format!("   {running} rip(s) en cours")
+            } else {
+                String::new()
+            })
+            .fg(ACCENT),
         ]),
         header,
     );
     let help = match &app.screen {
+        Screen::Home { .. } if app.home_focus == HomeFocus::Jobs => {
+            "↑↓ choisir  Entrée ouvrir  d retirer (terminé)  Tab sources  q quitter"
+        }
+        Screen::Home { .. } if !app.jobs.is_empty() => {
+            "↑↓ choisir  Entrée analyser  Tab rips  r rafraîchir  q quitter"
+        }
         Screen::Home { .. } => "↑↓ choisir  Entrée analyser  r rafraîchir  q quitter",
         Screen::Analyzing { .. } => "analyse du disque…  q quitter",
         Screen::Dvd(_) => {
@@ -65,8 +82,13 @@ pub fn draw(f: &mut Frame, app: &App) {
         Screen::Cd(_) => {
             "↑↓ naviguer  Espace cocher  e titre  a album  A artiste  m édition  Entrée ripper  Échap retour"
         }
-        Screen::Progress(_) => "c annuler  q annuler puis quitter",
-        Screen::Done { .. } => "Entrée accueil  q quitter",
+        Screen::Job(id) => match app.job(*id) {
+            Some(j) if j.is_running() && !j.drive_busy => {
+                "Échap accueil (le rip continue, lecteur libre)  c annuler  q quitter"
+            }
+            Some(j) if j.is_running() => "Échap accueil (le rip continue)  c annuler  q quitter",
+            _ => "Entrée/Échap accueil  q quitter",
+        },
     };
     f.render_widget(Line::from(help).dim(), footer);
 
@@ -83,14 +105,77 @@ pub fn draw(f: &mut Frame, app: &App) {
         }
         Screen::Dvd(v) => draw_dvd(f, body, v),
         Screen::Cd(v) => draw_cd(f, body, v),
-        Screen::Progress(p) => draw_progress(f, body, p),
-        Screen::Done { result, log } => draw_done(f, body, result, log),
+        Screen::Job(id) => match app.job(*id) {
+            Some(JobView {
+                result: Some(result),
+                view,
+                ..
+            }) => draw_done(f, body, result, &view.log),
+            Some(j) => draw_progress(f, body, &j.view),
+            None => {}
+        },
+    }
+}
+
+/// Ligne de résumé d'un rip pour l'accueil.
+fn job_line(j: &JobView) -> Line<'static> {
+    let v = &j.view;
+    match &j.result {
+        Some(Ok(p)) => Line::from(format!("✓ {} → {}", v.title, p.display())).fg(Color::Green),
+        Some(Err(e)) => Line::from(format!("✗ {} : {e}", v.title)).fg(Color::Red),
+        None => {
+            let stage = v
+                .stages
+                .iter()
+                .find(|(_, s)| *s == StageState::Running)
+                .map(|(s, _)| s.to_string())
+                .unwrap_or_else(|| "démarrage".into());
+            let pct = if v.total > 0 {
+                format!(" {:.0} %", v.current as f64 * 100.0 / v.total as f64)
+            } else {
+                String::new()
+            };
+            let eta = v
+                .eta_secs()
+                .map(|s| format!(" — reste {}", format_duration(s as f64)))
+                .unwrap_or_default();
+            let drive = if j.drive_busy {
+                format!("  [lit {}]", j.drive.display())
+            } else {
+                String::new()
+            };
+            let cancel = if v.cancelling { " (annulation…)" } else { "" };
+            Line::from(format!("● {} — {stage}{pct}{eta}{drive}{cancel}", v.title)).fg(ACCENT)
+        }
     }
 }
 
 fn draw_home(f: &mut Frame, area: Rect, app: &App, cursor: usize) {
-    let [list_area, notice_area] =
-        Layout::vertical([Constraint::Min(3), Constraint::Length(4)]).areas(area);
+    let jobs_h = if app.jobs.is_empty() {
+        0
+    } else {
+        (app.jobs.len() as u16 + 2).min(area.height / 2)
+    };
+    let [list_area, jobs_area, notice_area] = Layout::vertical([
+        Constraint::Min(3),
+        Constraint::Length(jobs_h),
+        Constraint::Length(4),
+    ])
+    .areas(area);
+    if jobs_h > 0 {
+        let focused = app.home_focus == HomeFocus::Jobs;
+        let items: Vec<ListItem> = app
+            .jobs
+            .iter()
+            .map(|j| ListItem::new(job_line(j)))
+            .collect();
+        let list = List::new(items)
+            .block(block("Rips", focused))
+            .highlight_style(selected_style())
+            .highlight_symbol("▶ ");
+        let mut state = ListState::default().with_selected(focused.then_some(app.job_cursor));
+        f.render_stateful_widget(list, jobs_area, &mut state);
+    }
     let items: Vec<ListItem> = app
         .drives
         .iter()
@@ -99,15 +184,26 @@ fn draw_home(f: &mut Frame, area: Rect, app: &App, cursor: usize) {
                 .status
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| "image / dossier".into());
-            ListItem::new(format!("{}  {}  ({status})", d.path.display(), d.name))
+            let busy = if app.drive_busy(&d.path) {
+                " — lecture en cours"
+            } else {
+                ""
+            };
+            ListItem::new(format!(
+                "{}  {}  ({status}){busy}",
+                d.path.display(),
+                d.name
+            ))
         })
         .collect();
     let empty = items.is_empty();
+    let sources_focused = app.home_focus == HomeFocus::Sources;
     let list = List::new(items)
-        .block(block("Sources", true))
+        .block(block("Sources", sources_focused))
         .highlight_style(selected_style())
         .highlight_symbol("▶ ");
-    let mut state = ListState::default().with_selected((!empty).then_some(cursor));
+    let mut state =
+        ListState::default().with_selected((!empty && sources_focused).then_some(cursor));
     f.render_stateful_widget(list, list_area, &mut state);
     let text = match &app.notice {
         Some(n) => Line::from(format!("⚠ {n}")).fg(Color::Yellow),
@@ -473,15 +569,19 @@ mod tests {
         a.on_key(key(KeyCode::Esc));
 
         a.on_key(key(KeyCode::Enter));
-        a.on_msg(Msg::Event(ProgressEvent::StageChanged(Stage::Extract)));
-        a.on_msg(Msg::Event(ProgressEvent::Progress {
-            current: 50,
-            total: 100,
-            message: "piste 2".into(),
-        }));
-        a.on_msg(Msg::Event(ProgressEvent::Warning(
-            "secteur illisible".into(),
-        )));
+        a.on_msg(Msg::Event(1, ProgressEvent::StageChanged(Stage::Extract)));
+        a.on_msg(Msg::Event(
+            1,
+            ProgressEvent::Progress {
+                current: 50,
+                total: 100,
+                message: "piste 2".into(),
+            },
+        ));
+        a.on_msg(Msg::Event(
+            1,
+            ProgressEvent::Warning("secteur illisible".into()),
+        ));
         let s = render(&a);
         assert!(
             s.contains("50 % piste 2")
@@ -490,17 +590,20 @@ mod tests {
             "{s}"
         );
 
-        a.on_msg(Msg::Event(ProgressEvent::DiscMap(discogre_core::DiscMap {
-            total_sectors: 2_000_000,
-            layer_break: None,
-            opposite_track_path: false,
-            extents: vec![discogre_dvd::Extent {
-                first: 0,
-                last: 1_999_999,
-                duration_secs: 100.0,
-            }],
-        })));
-        a.on_msg(Msg::Event(ProgressEvent::DiscRead(0.4)));
+        a.on_msg(Msg::Event(
+            1,
+            ProgressEvent::DiscMap(discogre_core::DiscMap {
+                total_sectors: 2_000_000,
+                layer_break: None,
+                opposite_track_path: false,
+                extents: vec![discogre_dvd::Extent {
+                    first: 0,
+                    last: 1_999_999,
+                    duration_secs: 100.0,
+                }],
+            }),
+        ));
+        a.on_msg(Msg::Event(1, ProgressEvent::DiscRead(0.4)));
         let s = render(&a);
         assert!(
             s.contains("Disque — secteur 800") && s.contains("█") && s.contains("en lecture"),
@@ -511,7 +614,21 @@ mod tests {
             "progression toujours visible : {s}"
         );
 
-        a.on_msg(Msg::JobDone(Ok("/rips/Album".into())));
+        // Accueil pendant le rip : la liste des rips apparaît.
+        a.on_key(key(KeyCode::Esc));
+        let s = render(&a);
+        assert!(
+            s.contains("Rips")
+                && s.contains("Extraction 50 %")
+                && s.contains("lecture en cours")
+                && s.contains("1 rip(s) en cours"),
+            "{s}"
+        );
+
+        a.on_msg(Msg::JobDone(1, Ok("/rips/Album".into())));
+        let s = render(&a);
+        assert!(s.contains("✓") && s.contains("/rips/Album"), "{s}");
+        a.on_key(key(KeyCode::Enter));
         let s = render(&a);
         assert!(
             s.contains("Rip terminé") && s.contains("/rips/Album"),

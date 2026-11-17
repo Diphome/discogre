@@ -76,8 +76,13 @@ Codes de sortie : `0` succès, `1` erreur, `2` usage, `3` aucun disque,
 - pendant l'extraction d'un DVD, le disque est dessiné vu de dessus : la
   lecture du titre y progresse anneau par anneau (couches 0 et 1 côte à côte
   sur un double couche si le terminal fait au moins ~130 colonnes) ;
-- `Entrée` lance le rip, `c` l'annule. Les messages des outils sont écrits
-  dans `~/.cache/discogre/tui.log`.
+- `Entrée` lance le rip, `c` l'annule, `Échap` revient à l'accueil sans
+  l'interrompre : dès la fin de l'extraction (disque éjecté), on peut insérer
+  le disque suivant et le lancer. Les rips en cours sont listés sur l'accueil
+  (`Tab` pour y naviguer, `Entrée` ouvre, `d` retire un rip terminé) ;
+  `general.parallel_encodes` (1 par défaut, 0 = sans limite) fixe le nombre
+  d'encodages simultanés, les suivants attendent leur tour ;
+- les messages des outils sont écrits dans `~/.cache/discogre/tui.log`.
 
 ## Configuration
 
@@ -89,6 +94,7 @@ Codes de sortie : `0` succès, `1` erreur, `2` usage, `3` aucun disque,
 output_dir = "~/Rips"
 temp_dir = "~/.cache/discogre"   # ~8 Go libres pour un DVD
 auto_eject = true
+parallel_encodes = 1             # TUI : encodages simultanés (0 = sans limite)
 default_profile = "standard"
 preferred_languages = ["fr", "en"]  # choix de la piste audio et des sous-titres par défaut
 

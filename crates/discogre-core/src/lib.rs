@@ -10,6 +10,7 @@ mod error;
 pub mod lang;
 pub mod naming;
 mod pipeline;
+mod slots;
 pub mod space;
 mod workdir;
 
@@ -20,6 +21,7 @@ pub use disc_map::{DiscMap, DiscProgress};
 pub use discogre_process::CancelToken;
 pub use error::CoreError;
 pub use pipeline::{Ctx, run_job};
+pub use slots::{EncodeSlot, set_parallel_encodes};
 pub use workdir::WorkDir;
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
@@ -67,6 +69,8 @@ pub enum ProgressEvent {
     DiscMap(DiscMap),
     /// Avancement de la lecture du disque (0…1 du titre).
     DiscRead(f64),
+    /// Le lecteur n'est plus utilisé par ce rip (extraction terminée).
+    DriveReleased,
     Finished {
         output_path: PathBuf,
     },

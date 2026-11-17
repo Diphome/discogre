@@ -257,6 +257,7 @@ pub fn rip_dvd(job: &DvdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, C
             ctx.warn(format!("éjection impossible : {e}"));
         }
     }
+    ctx.drive_released();
 
     let src = discogre_encode::probe(&remux, &[], ctx.cancel)?;
     check_remux(&src, title, ctx)?;
@@ -270,6 +271,7 @@ pub fn rip_dvd(job: &DvdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, C
     } else {
         ctx.check_cancel()?;
         ctx.stage(Stage::Encode);
+        let _slot = ctx.encode_slot()?;
         let deinterlace = cfg.dvd.auto_deinterlace && {
             ctx.progress(0, 0, "analyse de l'entrelacement");
             let stats =

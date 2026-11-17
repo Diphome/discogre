@@ -32,6 +32,8 @@ pub struct GeneralConfig {
     pub auto_rip: bool,
     pub default_profile: String,
     pub threads: u32,
+    /// Encodages vidéo simultanés dans la TUI (0 = sans limite).
+    pub parallel_encodes: u32,
     pub nice_level: u32,
     pub preferred_languages: Vec<String>,
 }
@@ -288,6 +290,7 @@ impl Default for GeneralConfig {
             auto_rip: false,
             default_profile: "standard".to_string(),
             threads: 0,
+            parallel_encodes: 1,
             nice_level: 10,
             preferred_languages: vec!["fr".to_string(), "en".to_string()],
         }
