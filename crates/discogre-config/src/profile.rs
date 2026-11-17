@@ -1,6 +1,6 @@
 //! Profils d'encodage : surcharges partielles de la section `[dvd]`.
 
-use crate::{Config, ConfigError, Container, Speed, VideoCodec};
+use crate::{Config, ConfigError, Container, EncoderBackend, Speed, VideoCodec};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -9,13 +9,14 @@ use std::path::Path;
 pub struct Profile {
     pub codec: Option<VideoCodec>,
     pub crf: Option<u8>,
+    pub encoder: Option<EncoderBackend>,
     pub speed: Option<Speed>,
     pub ten_bit: Option<bool>,
     pub container: Option<Container>,
 }
 
 /// Noms des profils intégrés.
-pub const BUILTIN_PROFILES: [&str; 3] = ["standard", "rapide", "archive"];
+pub const BUILTIN_PROFILES: [&str; 4] = ["standard", "rapide", "gpu", "archive"];
 
 fn builtin(name: &str) -> Option<Profile> {
     match name {
@@ -25,6 +26,13 @@ fn builtin(name: &str) -> Option<Profile> {
             codec: Some(VideoCodec::H264),
             crf: Some(22),
             speed: Some(Speed::Veryfast),
+            ..Profile::default()
+        }),
+        // AV1 sur le GPU (VAAPI) : qindex 100.
+        "gpu" => Some(Profile {
+            codec: Some(VideoCodec::Av1),
+            crf: Some(25),
+            encoder: Some(EncoderBackend::Vaapi),
             ..Profile::default()
         }),
         "archive" => Some(Profile {
@@ -70,6 +78,9 @@ impl Config {
         if let Some(v) = p.crf {
             c.dvd.crf = v;
         }
+        if let Some(v) = p.encoder {
+            c.dvd.encoder = v;
+        }
         if let Some(v) = p.speed {
             c.dvd.speed = v;
         }
@@ -100,9 +111,13 @@ mod tests {
         assert_eq!(r.dvd.crf, 22);
         let a = c.resolve(Some("archive"), None).unwrap();
         assert_eq!(a.dvd.codec, VideoCodec::Copy);
+        let g = c.resolve(Some("gpu"), None).unwrap();
+        assert_eq!(g.dvd.codec, VideoCodec::Av1);
+        assert_eq!(g.dvd.encoder, EncoderBackend::Vaapi);
         let s = c.resolve(None, None).unwrap();
         assert_eq!(s.dvd.codec, VideoCodec::H265);
         assert_eq!(s.dvd.crf, 20);
+        assert_eq!(s.dvd.encoder, EncoderBackend::Software);
     }
 
     #[test]

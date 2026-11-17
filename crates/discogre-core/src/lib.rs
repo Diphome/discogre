@@ -1,7 +1,13 @@
 //! Orchestration des rips : événements de progression, annulation,
 //! dossiers temporaires et pipelines DVD/CD.
 
+mod analyze;
+pub mod cd;
+pub mod deliver;
+pub mod disc_map;
+pub mod dvd;
 mod error;
+pub mod lang;
 pub mod naming;
 mod pipeline;
 pub mod space;
@@ -9,6 +15,8 @@ mod workdir;
 
 use std::path::PathBuf;
 
+pub use analyze::{Analysis, analyze};
+pub use disc_map::{DiscMap, DiscProgress};
 pub use discogre_process::CancelToken;
 pub use error::CoreError;
 pub use pipeline::{Ctx, run_job};
@@ -55,6 +63,10 @@ pub enum ProgressEvent {
     },
     Warning(String),
     Log(String),
+    /// Carte des secteurs du titre, envoyée avant l'extraction.
+    DiscMap(DiscMap),
+    /// Avancement de la lecture du disque (0…1 du titre).
+    DiscRead(f64),
     Finished {
         output_path: PathBuf,
     },

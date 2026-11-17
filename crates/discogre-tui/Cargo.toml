@@ -9,11 +9,15 @@ rust-version.workspace = true
 [dependencies]
 discogre-core = { workspace = true }
 discogre-config = { workspace = true }
+discogre-detect = { workspace = true }
+discogre-dvd = { workspace = true }
+discogre-cd = { workspace = true }
+discogre-metadata = { workspace = true }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
-tokio = { workspace = true }
 tracing = { workspace = true }
 anyhow = { workspace = true }
+nix = { workspace = true }
 
 [lints]
 workspace = true

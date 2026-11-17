@@ -24,6 +24,14 @@ impl Ctx<'_> {
         });
     }
 
+    pub fn disc_map(&self, map: crate::DiscMap) {
+        self.sink.update(ProgressEvent::DiscMap(map));
+    }
+
+    pub fn disc_read(&self, fraction: f64) {
+        self.sink.update(ProgressEvent::DiscRead(fraction));
+    }
+
     pub fn warn(&self, msg: impl Into<String>) {
         let msg = msg.into();
         tracing::debug!("avertissement : {msg}");

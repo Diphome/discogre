@@ -655,6 +655,7 @@ dependencies = [
  "discogre-config",
  "discogre-core",
  "discogre-detect",
+ "discogre-dvd",
  "discogre-encode",
  "discogre-process",
  "discogre-tui",
@@ -694,6 +695,11 @@ dependencies = [
 name = "discogre-cd"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "discogre-process",
+ "nix 0.29.0",
+ "serde",
+ "sha1",
  "thiserror",
  "tracing",
 ]
@@ -712,6 +718,7 @@ dependencies = [
 name = "discogre-core"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "discogre-cd",
  "discogre-config",
  "discogre-detect",
@@ -750,7 +757,9 @@ dependencies = [
 name = "discogre-dvd"
 version = "0.1.0"
 dependencies = [
- "discogre-decrypt",
+ "libc",
+ "libdvdread-sys",
+ "serde",
  "thiserror",
  "tracing",
 ]
@@ -775,7 +784,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "tokio",
  "tracing",
 ]
 
@@ -810,10 +818,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "crossterm",
+ "discogre-cd",
  "discogre-config",
  "discogre-core",
+ "discogre-detect",
+ "discogre-dvd",
+ "discogre-metadata",
+ "nix 0.29.0",
  "ratatui",
- "tokio",
  "tracing",
 ]
 
@@ -823,7 +835,7 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "reqwest",
- "sha2",
+ "serde",
  "thiserror",
  "tracing",
 ]
@@ -2582,10 +2594,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "sha2"
-version = "0.10.9"
+name = "sha1"
+version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
 dependencies = [
  "cfg-if",
  "cpufeatures",

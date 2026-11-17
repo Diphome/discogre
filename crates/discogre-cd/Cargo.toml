@@ -1,12 +1,17 @@
 [package]
 name = "discogre-cd"
-description = "Extraction CD audio via libcdio-paranoia, gestion offset"
+description = "CD audio : TOC, identifiants de disque, extraction via cd-paranoia"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+discogre-process = { workspace = true }
+nix = { workspace = true }
+sha1 = { workspace = true }
+base64 = { workspace = true }
+serde = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

@@ -1,6 +1,7 @@
 mod doctor;
 mod info;
 mod progress;
+mod rip;
 
 use clap::{Parser, Subcommand};
 use discogre_config::Config;
@@ -198,8 +199,17 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             tracks,
             no_eject,
         }) => {
-            let _ = (title, tracks, no_eject, &cli.profile, &cli.output);
-            anyhow::bail!("commande `rip` non implémentée (v0.2)")
+            let config = config.resolve(cli.profile.as_deref(), cli.output.as_deref())?;
+            rip::run(
+                &config,
+                rip::RipArgs {
+                    device: &device,
+                    title,
+                    tracks: tracks.as_deref(),
+                    no_eject,
+                    verbose: cli.verbose > 0,
+                },
+            )?
         }
         Some(Commands::Config {
             show,
@@ -210,7 +220,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Some(Commands::Tui) => {
             #[cfg(feature = "tui")]
             {
-                anyhow::bail!("interface TUI non implémentée (v0.4)")
+                discogre_tui::run(config, device)?;
             }
             #[cfg(not(feature = "tui"))]
             {

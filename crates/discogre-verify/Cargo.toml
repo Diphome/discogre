@@ -1,6 +1,6 @@
 [package]
 name = "discogre-verify"
-description = "AccurateRip, CTDB, checksums, intégrité post-encode"
+description = "AccurateRip (CRC v1/v2, base dBAR) et sommes de contrôle"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ rust-version.workspace = true
 [dependencies]
 reqwest = { workspace = true }
 crc32fast = { workspace = true }
-sha2 = { workspace = true }
+serde = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

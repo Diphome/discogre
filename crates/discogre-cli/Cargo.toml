@@ -15,6 +15,7 @@ discogre-core = { workspace = true }
 discogre-detect = { workspace = true }
 discogre-config = { workspace = true }
 discogre-encode = { workspace = true }
+discogre-dvd = { workspace = true }
 discogre-process = { workspace = true }
 clap = { workspace = true }
 ctrlc = { workspace = true }

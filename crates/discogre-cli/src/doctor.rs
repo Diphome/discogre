@@ -88,6 +88,9 @@ pub fn checks() -> Vec<Check> {
                     ("libx264", c.libx264),
                     ("libsvtav1", c.libsvtav1),
                     ("libopus", c.libopus),
+                    ("h264_vaapi", c.h264_vaapi),
+                    ("hevc_vaapi", c.hevc_vaapi),
+                    ("av1_vaapi", c.av1_vaapi),
                 ]
                 .iter()
                 .filter(|(_, ok)| *ok)

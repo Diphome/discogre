@@ -91,6 +91,14 @@ impl Container {
     }
 }
 
+/// Moteur d'encodage vidéo : logiciel (x264/x265/SVT-AV1) ou GPU via VAAPI.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum EncoderBackend {
+    Software,
+    Vaapi,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DeinterlaceMethod {
