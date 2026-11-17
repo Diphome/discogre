@@ -1,8 +1,10 @@
 //! Pilotage des outils d'encodage externes.
 
 pub mod caps;
+pub mod idet;
 pub mod probe;
 pub mod progress;
+pub mod video;
 
 use discogre_process::{CancelToken, ProcessError, Stream};
 use std::process::Command;
@@ -10,6 +12,7 @@ use std::process::Command;
 pub use caps::{Capabilities, capabilities};
 pub use probe::{MediaInfo, StreamInfo, StreamKind, probe};
 pub use progress::{EncodeProgress, ProgressParser};
+pub use video::{AudioAction, AudioOut, SubtitleOut, VideoJob, VideoOut};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EncodeError {
