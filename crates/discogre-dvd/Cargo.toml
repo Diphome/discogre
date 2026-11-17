@@ -1,13 +1,14 @@
 [package]
 name = "discogre-dvd"
-description = "Parsing IFO/BUP, navigation VOB, sélection de titres DVD"
+description = "Lecture des IFO DVD (libdvdread), titres, sélection du titre principal"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-discogre-decrypt = { workspace = true }
+libdvdread-sys = { workspace = true }
+serde = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 
