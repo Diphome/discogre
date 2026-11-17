@@ -1,15 +1,15 @@
-use discogre_core::PipelineStage;
+use discogre_core::Stage;
 
 pub struct App {
     pub running: bool,
-    pub stage: PipelineStage,
+    pub stage: Stage,
 }
 
 impl App {
     pub fn new() -> Self {
         Self {
             running: true,
-            stage: PipelineStage::Idle,
+            stage: Stage::Detect,
         }
     }
 

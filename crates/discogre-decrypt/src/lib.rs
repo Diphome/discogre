@@ -1,7 +1,7 @@
-#[cfg(feature = "dvd")]
-pub mod css;
 #[cfg(feature = "bluray")]
 pub mod aacs;
+#[cfg(feature = "dvd")]
+pub mod css;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DecryptError {

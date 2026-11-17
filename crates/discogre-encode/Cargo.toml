@@ -1,15 +1,17 @@
 [package]
 name = "discogre-encode"
-description = "Pilotage ffmpeg pour encodage vidéo/audio"
+description = "Pilotage ffmpeg/ffprobe/flac : sondage, progression, arguments"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+discogre-process = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

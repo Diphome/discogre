@@ -1,0 +1,14 @@
+[package]
+name = "libdvdread-sys"
+description = "Bindings FFI minimaux pour libdvdread (lecture des IFO)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+links = "dvdread"
+
+[build-dependencies]
+pkg-config = "0.3"
+
+[lints]
+workspace = true
