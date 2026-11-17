@@ -1,0 +1,237 @@
+{
+  "idle": {
+    "fichier": "animations/idle.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 5,
+    "boucle": true,
+    "evenements": [
+      "accueil",
+      "attente"
+    ],
+    "description": "Assis, respire tranquillement."
+  },
+  "marche": {
+    "fichier": "animations/marche.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 8,
+    "boucle": true,
+    "evenements": [
+      "analyse"
+    ],
+    "description": "Marche vers le lecteur."
+  },
+  "course": {
+    "fichier": "animations/course.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 12,
+    "boucle": true,
+    "evenements": [
+      "extraction rapide"
+    ],
+    "description": "Court en soulevant la poussière."
+  },
+  "dormir": {
+    "fichier": "animations/dormir.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 8,
+    "fps": 4,
+    "boucle": true,
+    "evenements": [
+      "inactif prolongé",
+      "aucun lecteur"
+    ],
+    "description": "Ronfle, les zZZ s'envolent."
+  },
+  "manger": {
+    "fichier": "animations/manger.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 8,
+    "boucle": true,
+    "evenements": [
+      "extraction"
+    ],
+    "description": "Croque le disque : l'extraction avance."
+  },
+  "examiner": {
+    "fichier": "animations/examiner.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 6,
+    "boucle": true,
+    "evenements": [
+      "analyse du disque"
+    ],
+    "description": "Inspecte le disque, un ! jaillit."
+  },
+  "chercher": {
+    "fichier": "animations/chercher.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 5,
+    "boucle": true,
+    "evenements": [
+      "métadonnées (MusicBrainz/TMDB)"
+    ],
+    "description": "Se gratte la tête : cherche le nom de l'album."
+  },
+  "encoder": {
+    "fichier": "animations/encoder.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 6,
+    "boucle": true,
+    "evenements": [
+      "encodage"
+    ],
+    "description": "Fait briller le disque : l'encodage tourne."
+  },
+  "verifier": {
+    "fichier": "animations/verifier.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 4,
+    "fps": 3,
+    "boucle": true,
+    "evenements": [
+      "tags",
+      "vérification AccurateRip"
+    ],
+    "description": "Contemple fièrement son disque."
+  },
+  "porter": {
+    "fichier": "animations/porter.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 4,
+    "fps": 6,
+    "boucle": true,
+    "evenements": [
+      "livraison du fichier"
+    ],
+    "description": "Rapporte le disque."
+  },
+  "victoire": {
+    "fichier": "animations/victoire.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 8,
+    "fps": 10,
+    "boucle": true,
+    "evenements": [
+      "rip terminé"
+    ],
+    "description": "Saute de joie, disque brandi."
+  },
+  "erreur": {
+    "fichier": "animations/erreur.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 8,
+    "fps": 8,
+    "boucle": true,
+    "evenements": [
+      "erreur",
+      "vérification échouée"
+    ],
+    "description": "Sonné : la lecture a échoué."
+  },
+  "colere": {
+    "fichier": "animations/colere.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 10,
+    "boucle": true,
+    "evenements": [
+      "disque illisible",
+      "annulation forcée"
+    ],
+    "description": "Fulmine."
+  },
+  "surpris": {
+    "fichier": "animations/surpris.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 5,
+    "fps": 8,
+    "boucle": false,
+    "evenements": [
+      "avertissement"
+    ],
+    "description": "Sursaute : quelque chose cloche."
+  },
+  "triste": {
+    "fichier": "animations/triste.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 4,
+    "fps": 2,
+    "boucle": true,
+    "evenements": [
+      "annulé",
+      "échec définitif"
+    ],
+    "description": "Boude, une larme coule."
+  },
+  "heureux": {
+    "fichier": "animations/heureux.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 6,
+    "boucle": true,
+    "evenements": [
+      "album trouvé",
+      "pochette récupérée"
+    ],
+    "description": "Ravi : les métadonnées sont trouvées."
+  },
+  "affame": {
+    "fichier": "animations/affame.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 6,
+    "fps": 6,
+    "boucle": true,
+    "evenements": [
+      "accueil : disque attendu"
+    ],
+    "description": "Réclame à manger."
+  },
+  "ejecter": {
+    "fichier": "animations/ejecter.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 8,
+    "fps": 10,
+    "boucle": false,
+    "evenements": [
+      "lecteur libéré / éjection"
+    ],
+    "description": "Envoie valser le disque fini."
+  },
+  "ramasser": {
+    "fichier": "animations/ramasser.png",
+    "largeur": 48,
+    "hauteur": 48,
+    "images": 4,
+    "fps": 4,
+    "boucle": true,
+    "evenements": [
+      "disque inséré"
+    ],
+    "description": "Ramasse le nouveau disque."
+  }
+}

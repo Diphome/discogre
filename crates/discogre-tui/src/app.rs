@@ -1,5 +1,6 @@
 //! État de la TUI et gestion des touches (sans entrée/sortie : testable).
 
+use crate::mascot::{Anim, Mascot};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use discogre_config::{BUILTIN_PROFILES, Config};
 use discogre_core::cd::{CdAnalysis, CdJob};
@@ -9,7 +10,7 @@ use discogre_detect::{DriveStatus, OpticalDrive};
 use discogre_dvd::select::MIN_DURATION_SECS;
 use discogre_metadata::AlbumMetadata;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Identifiant d'un rip lancé depuis la TUI.
 pub type JobId = u64;
@@ -335,6 +336,34 @@ pub struct App {
     pub job_cursor: usize,
     /// Premier `q` pendant des rips : le second quitte.
     quit_armed: bool,
+    pub mascot: Mascot,
+    /// Dernière touche pressée : l'ogre s'endort après une longue inactivité.
+    last_input: Instant,
+}
+
+/// Inactivité au bout de laquelle l'ogre s'endort sur l'accueil.
+const SLEEP_AFTER: Duration = Duration::from_secs(120);
+
+/// Animation de l'ogre pour un rip.
+fn job_anim(j: &JobView) -> Anim {
+    let v = &j.view;
+    match &j.result {
+        Some(Ok(_)) => Anim::Heureux,
+        Some(Err(_)) => Anim::Triste,
+        None if v.cancelling => Anim::Colere,
+        None => match v.stages.iter().find(|(_, s)| *s == StageState::Running) {
+            Some((Stage::Metadata, _)) => Anim::Chercher,
+            // Sprint final sur les 10 derniers pour cent.
+            Some((Stage::Extract, _)) if v.total > 0 && v.current * 10 >= v.total * 9 => {
+                Anim::Course
+            }
+            Some((Stage::Extract, _)) => Anim::Manger,
+            Some((Stage::Encode, _)) => Anim::Encoder,
+            Some((Stage::Tag | Stage::Verify, _)) => Anim::Verifier,
+            Some((Stage::Done, _)) => Anim::Porter,
+            Some((Stage::Detect | Stage::Analyze, _)) | None => Anim::Examiner,
+        },
+    }
 }
 
 impl App {
@@ -363,7 +392,57 @@ impl App {
             home_focus: HomeFocus::Sources,
             job_cursor: 0,
             quit_armed: false,
+            mascot: Mascot::new(Instant::now()),
+            last_input: Instant::now(),
         }
+    }
+
+    /// Animation de fond de l'ogre, déduite de l'écran et des rips.
+    fn mascot_base(&self, now: Instant) -> Anim {
+        match &self.screen {
+            Screen::Analyzing { since, .. }
+                if now.saturating_duration_since(*since).as_secs() < 3 =>
+            {
+                Anim::Examiner
+            }
+            Screen::Analyzing { .. } => Anim::Marche,
+            Screen::Dvd(_) | Screen::Cd(_) => Anim::Affame,
+            Screen::Job(id) => self.job(*id).map(job_anim).unwrap_or(Anim::Idle),
+            Screen::Home { .. } => {
+                if let Some(j) = self.jobs.iter().find(|j| j.is_running()) {
+                    job_anim(j)
+                } else if self.drives.is_empty()
+                    || now.saturating_duration_since(self.last_input) >= SLEEP_AFTER
+                {
+                    Anim::Dormir
+                } else if self
+                    .drives
+                    .iter()
+                    .any(|d| d.status == Some(DriveStatus::Ready))
+                {
+                    Anim::Affame
+                } else if self
+                    .drives
+                    .iter()
+                    .any(|d| d.status == Some(DriveStatus::TrayOpen))
+                {
+                    Anim::Ramasser
+                } else {
+                    Anim::Idle
+                }
+            }
+        }
+    }
+
+    /// Met à jour l'animation de fond ; à appeler avant chaque rendu.
+    pub fn tick_mascot(&mut self, now: Instant) {
+        let base = self.mascot_base(now);
+        self.mascot.set_base(base, now);
+    }
+
+    fn react(&mut self, anim: Anim, secs: f64) {
+        self.mascot
+            .react(anim, Duration::from_secs_f64(secs), Instant::now());
     }
 
     pub fn job(&self, id: JobId) -> Option<&JobView> {
@@ -439,13 +518,22 @@ impl App {
                 self.screen = Screen::Dvd(Box::new(DvdView::new(a)))
             }
             Msg::Analysis(Ok(Analysis::Cd(a))) => {
+                if !a.releases.is_empty() {
+                    self.react(Anim::Heureux, 3.0);
+                }
                 self.screen = Screen::Cd(Box::new(CdView::new(a)))
             }
             Msg::Analysis(Err(e)) => {
+                self.react(Anim::Erreur, 4.0);
                 self.notice = Some(e);
                 self.screen = Screen::Home { cursor: 0 };
             }
             Msg::Event(id, e) => {
+                match &e {
+                    ProgressEvent::Warning(_) => self.react(Anim::Surpris, 2.0),
+                    ProgressEvent::DriveReleased => self.react(Anim::Ejecter, 2.0),
+                    _ => {}
+                }
                 if let Some(j) = self.job_mut(id) {
                     if matches!(e, ProgressEvent::DriveReleased) {
                         j.drive_busy = false;
@@ -454,6 +542,12 @@ impl App {
                 }
             }
             Msg::JobDone(id, result) => {
+                let cancelled = self.job(id).is_some_and(|j| j.view.cancelling);
+                match &result {
+                    Ok(_) => self.react(Anim::Victoire, 5.0),
+                    Err(_) if cancelled => self.react(Anim::Colere, 2.5),
+                    Err(_) => self.react(Anim::Erreur, 5.0),
+                }
                 if let Some(j) = self.job_mut(id) {
                     j.drive_busy = false;
                     j.result = Some(result);
@@ -466,6 +560,7 @@ impl App {
     }
 
     pub fn on_key(&mut self, key: KeyEvent) -> Option<Action> {
+        self.last_input = Instant::now();
         let ctrl_c =
             key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL);
         if self.is_editing() {
@@ -813,6 +908,59 @@ pub(crate) mod tests {
             status: Some(DriveStatus::Ready),
         }];
         a
+    }
+
+    #[test]
+    fn mascot_follows_screens_and_stages() {
+        let mut a = app();
+        let now = Instant::now();
+        assert_eq!(a.mascot_base(now), Anim::Affame, "disque prêt");
+        a.drives[0].status = Some(DriveStatus::TrayOpen);
+        assert_eq!(a.mascot_base(now), Anim::Ramasser);
+        assert_eq!(a.mascot_base(now + SLEEP_AFTER), Anim::Dormir);
+        a.drives.clear();
+        assert_eq!(a.mascot_base(now), Anim::Dormir, "aucun lecteur");
+
+        let mut a = app();
+        a.on_key(key(KeyCode::Enter));
+        assert_eq!(a.mascot_base(Instant::now()), Anim::Examiner);
+        assert_eq!(
+            a.mascot_base(Instant::now() + Duration::from_secs(5)),
+            Anim::Marche
+        );
+        a.on_msg(Msg::Analysis(Ok(Analysis::Cd(cd_analysis()))));
+        a.on_key(key(KeyCode::Enter));
+        let stage = |a: &mut App, s| a.on_msg(Msg::Event(1, ProgressEvent::StageChanged(s)));
+        let base = |a: &App| a.mascot_base(Instant::now());
+        stage(&mut a, Stage::Metadata);
+        assert_eq!(base(&a), Anim::Chercher);
+        stage(&mut a, Stage::Extract);
+        assert_eq!(base(&a), Anim::Manger);
+        a.on_msg(Msg::Event(
+            1,
+            ProgressEvent::Progress {
+                current: 95,
+                total: 100,
+                message: String::new(),
+            },
+        ));
+        assert_eq!(base(&a), Anim::Course, "sprint final");
+        stage(&mut a, Stage::Encode);
+        assert_eq!(base(&a), Anim::Encoder);
+        // Sur l'accueil, l'ogre suit le rip en cours.
+        a.on_key(key(KeyCode::Esc));
+        assert_eq!(base(&a), Anim::Encoder);
+
+        a.on_msg(Msg::Event(1, ProgressEvent::Warning("rayure".into())));
+        assert_eq!(a.mascot.frame(Instant::now()).0, Anim::Surpris);
+        a.on_msg(Msg::JobDone(1, Err("illisible".into())));
+        assert_eq!(a.mascot.frame(Instant::now()).0, Anim::Erreur);
+        a.tick_mascot(Instant::now());
+        assert_eq!(
+            a.mascot.frame(Instant::now() + Duration::from_secs(6)).0,
+            Anim::Affame,
+            "réaction terminée : retour au disque prêt"
+        );
     }
 
     #[test]

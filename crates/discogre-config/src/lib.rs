@@ -36,6 +36,8 @@ pub struct GeneralConfig {
     pub parallel_encodes: u32,
     pub nice_level: u32,
     pub preferred_languages: Vec<String>,
+    /// Affiche l'ogre animé dans la TUI (terminal en couleurs 24 bits).
+    pub mascot: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -293,6 +295,7 @@ impl Default for GeneralConfig {
             parallel_encodes: 1,
             nice_level: 10,
             preferred_languages: vec!["fr".to_string(), "en".to_string()],
+            mascot: true,
         }
     }
 }
