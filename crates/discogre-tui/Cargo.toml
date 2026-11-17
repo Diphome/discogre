@@ -18,6 +18,10 @@ crossterm = { workspace = true }
 tracing = { workspace = true }
 anyhow = { workspace = true }
 nix = { workspace = true }
+png = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

@@ -14,6 +14,45 @@ use ratatui::widgets::{
 
 const ACCENT: Color = Color::Cyan;
 
+/// Largeur minimale laissée au contenu à côté de l'ogre.
+const MASCOT_MIN_CONTENT: u16 = 40;
+/// Lignes de la bulle au-dessus de l'ogre.
+const BUBBLE_LINES: u16 = 3;
+
+/// Réserve une colonne à droite pour l'ogre s'il tient (plein format, sinon
+/// demi-format), l'y dessine avec sa réplique, et renvoie la zone restante.
+fn with_mascot(f: &mut Frame, area: Rect, app: &App) -> Rect {
+    if !app.config.general.mascot {
+        return area;
+    }
+    for half in [false, true] {
+        let (w, h) = crate::mascot::size(half);
+        let panel_w = w + 2;
+        if area.width < MASCOT_MIN_CONTENT + panel_w || area.height < h + BUBBLE_LINES {
+            continue;
+        }
+        let [rest, panel] =
+            Layout::horizontal([Constraint::Min(0), Constraint::Length(panel_w)]).areas(area);
+        let (anim, frame, line) = app.mascot.frame(std::time::Instant::now());
+        // Pieds en bas du panneau, bulle juste au-dessus de la tête.
+        let sprite = Rect::new(panel.x + 1, panel.bottom() - h, w, h);
+        let head = crate::mascot::render(anim, frame, half, sprite, f.buffer_mut());
+        let text = Paragraph::new(format!("« {line} »"))
+            .centered()
+            .wrap(Wrap { trim: true })
+            .style(
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::ITALIC),
+            );
+        let n = wrapped_lines(line, w.saturating_sub(4)).min(BUBBLE_LINES);
+        let y = head.saturating_sub(n).max(panel.y);
+        f.render_widget(text, Rect::new(sprite.x, y, w, n));
+        return rest;
+    }
+    area
+}
+
 fn selected_style() -> Style {
     Style::default()
         .bg(Color::DarkGray)
@@ -95,11 +134,13 @@ pub fn draw(f: &mut Frame, app: &App) {
     match &app.screen {
         Screen::Home { cursor } => draw_home(f, body, app, *cursor),
         Screen::Analyzing { device, since } => {
+            let body = with_mascot(f, body, app);
             let dots = ".".repeat((since.elapsed().as_millis() / 400 % 4) as usize);
             let p = Paragraph::new(format!(
                 "\nAnalyse de {}{dots}\n\nLecture de la table des matières, des IFO et des métadonnées en ligne.",
                 device.display()
             ))
+            .wrap(Wrap { trim: true })
             .block(block("Analyse", true));
             f.render_widget(p, body);
         }
@@ -110,11 +151,31 @@ pub fn draw(f: &mut Frame, app: &App) {
                 result: Some(result),
                 view,
                 ..
-            }) => draw_done(f, body, result, &view.log),
-            Some(j) => draw_progress(f, body, &j.view),
+            }) => {
+                let body = with_mascot(f, body, app);
+                draw_done(f, body, result, &view.log)
+            }
+            Some(j) => draw_progress(f, body, app, &j.view),
             None => {}
         },
     }
+}
+
+/// Nombre de lignes d'un texte coupé aux espaces sur `width` colonnes
+/// (approximation suffisante pour caler la bulle de l'ogre).
+fn wrapped_lines(text: &str, width: u16) -> u16 {
+    let width = width.max(1) as usize;
+    let (mut lines, mut cur) = (1, 0);
+    for word in text.split_whitespace() {
+        let n = word.chars().count();
+        if cur > 0 && cur + 1 + n > width {
+            lines += 1;
+            cur = n;
+        } else {
+            cur += n + usize::from(cur > 0);
+        }
+    }
+    lines
 }
 
 /// Ligne de résumé d'un rip pour l'accueil.
@@ -151,6 +212,7 @@ fn job_line(j: &JobView) -> Line<'static> {
 }
 
 fn draw_home(f: &mut Frame, area: Rect, app: &App, cursor: usize) {
+    let area = with_mascot(f, area, app);
     let jobs_h = if app.jobs.is_empty() {
         0
     } else {
@@ -398,7 +460,7 @@ fn draw_cd(f: &mut Frame, area: Rect, v: &CdView) {
 /// Largeur minimale du panneau de progression à côté du disque.
 const PROGRESS_MIN_WIDTH: u16 = 40;
 
-fn draw_progress(f: &mut Frame, area: Rect, p: &ProgressView) {
+fn draw_progress(f: &mut Frame, area: Rect, app: &App, p: &ProgressView) {
     let area = match &p.disc {
         Some((map, read)) => {
             let avail = area.width.saturating_sub(PROGRESS_MIN_WIDTH + 2);
@@ -428,6 +490,7 @@ fn draw_progress(f: &mut Frame, area: Rect, p: &ProgressView) {
         }
         None => area,
     };
+    let area = with_mascot(f, area, app);
     let [stages, gauge, log] = Layout::vertical([
         Constraint::Length(p.stages.len() as u16 + 2),
         Constraint::Length(3),
@@ -624,6 +687,12 @@ mod tests {
                 && s.contains("1 rip(s) en cours"),
             "{s}"
         );
+
+        // L'ogre est dessiné à droite de l'accueil, et absent si désactivé.
+        assert!(s.contains("▀") && s.contains("« "), "{s}");
+        a.config.general.mascot = false;
+        assert!(!render(&a).contains("▀"));
+        a.config.general.mascot = true;
 
         a.on_msg(Msg::JobDone(1, Ok("/rips/Album".into())));
         let s = render(&a);

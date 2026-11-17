@@ -825,7 +825,9 @@ dependencies = [
  "discogre-dvd",
  "discogre-metadata",
  "nix 0.29.0",
+ "png",
  "ratatui",
+ "serde_json",
  "tracing",
 ]
 

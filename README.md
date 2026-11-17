@@ -83,6 +83,10 @@ Codes de sortie : `0` succès, `1` erreur, `2` usage, `3` aucun disque,
   `general.parallel_encodes` (1 par défaut, 0 = sans limite) fixe le nombre
   d'encodages simultanés, les suivants attendent leur tour ;
 - les messages des outils sont écrits dans `~/.cache/discogre/tui.log`.
+- l'ogre, mascotte du projet, réagit à ce qui se passe : il réclame le disque,
+  le croque pendant l'extraction, le digère pendant l'encodage, saute de joie
+  à la fin, s'endort quand on l'oublie. Il s'affiche s'il reste de la place à
+  droite (terminal en couleurs 24 bits) ; `general.mascot = false` le masque.
 
 ## Configuration
 
@@ -95,6 +99,7 @@ output_dir = "~/Rips"
 temp_dir = "~/.cache/discogre"   # ~8 Go libres pour un DVD
 auto_eject = true
 parallel_encodes = 1             # TUI : encodages simultanés (0 = sans limite)
+mascot = true                    # TUI : ogre animé
 default_profile = "standard"
 preferred_languages = ["fr", "en"]  # choix de la piste audio et des sous-titres par défaut
 

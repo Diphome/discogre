@@ -2,6 +2,7 @@
 
 pub mod app;
 mod disc;
+mod mascot;
 mod ui;
 
 pub use app::App;
@@ -95,8 +96,11 @@ fn event_loop(
     let mut tokens: HashMap<JobId, CancelToken> = HashMap::new();
 
     while app.running {
+        app.tick_mascot(Instant::now());
         terminal.draw(|f| ui::draw(f, &app))?;
-        if event::poll(Duration::from_millis(150))? {
+        // La mascotte anime jusqu'à 12 images/s.
+        let tick = if app.config.general.mascot { 60 } else { 150 };
+        if event::poll(Duration::from_millis(tick))? {
             match event::read()? {
                 Event::Key(k) if k.kind == KeyEventKind::Press => {
                     if let Some(action) = app.on_key(k) {
