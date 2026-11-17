@@ -225,7 +225,9 @@ pub fn rip_dvd(job: &DvdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, C
     ctx.check_cancel()?;
     ctx.stage(Stage::Extract);
     let remux = work.join("title.mkv");
-    let args = discogre_dvd::remux_args(&job.source, title.index, &remux, &metadata);
+    ctx.progress(0, 0, "ouverture du DVD (récupération des clés CSS)");
+    let maps = remux_maps(job, ctx);
+    let args = discogre_dvd::remux_args(&job.source, title.index, &remux, &maps, &metadata);
     let total = title.duration_secs.max(1.0) as u64;
     discogre_encode::run_ffmpeg(&args, ctx.cancel, |p| {
         ctx.progress(
@@ -317,6 +319,47 @@ pub fn rip_dvd(job: &DvdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, C
     Ok(delivered)
 }
 
+/// Flux à copier : vidéo, audio, et une seule variante de chaque sous-titre
+/// (ffmpeg expose aussi les variantes letterbox/pan-scan des titres 16:9).
+/// Vide (= tout copier) si la sonde de la source échoue.
+fn remux_maps(job: &DvdJob, ctx: &Ctx) -> Vec<String> {
+    let input = [
+        "-f".to_string(),
+        "dvdvideo".into(),
+        "-title".into(),
+        job.title.index.to_string(),
+        "-angle".into(),
+        "1".into(),
+    ];
+    let probe = match discogre_encode::probe(&job.source, &input, ctx.cancel) {
+        Ok(p) => p,
+        Err(e) => {
+            ctx.warn(format!(
+                "sonde du titre impossible ({e}) : tous les flux seront copiés"
+            ));
+            return Vec::new();
+        }
+    };
+    subtitle_maps(&probe, &job.title)
+}
+
+pub(crate) fn subtitle_maps(probe: &MediaInfo, title: &DvdTitle) -> Vec<String> {
+    let wanted: Vec<u32> = title.subtitle_streams.iter().map(|s| s.stream_id).collect();
+    let mut maps = vec!["0:v:0".to_string(), "0:a?".to_string()];
+    let subs: Vec<_> = probe.of_kind(StreamKind::Subtitle).collect();
+    let chosen: Vec<_> = subs
+        .iter()
+        .filter(|s| s.id.is_some_and(|id| wanted.contains(&id)))
+        .collect();
+    if chosen.is_empty() && !subs.is_empty() {
+        // Identifiants inconnus : on garde tout plutôt que de perdre des sous-titres.
+        maps.push("0:s?".into());
+    } else {
+        maps.extend(chosen.iter().map(|s| format!("0:{}", s.index)));
+    }
+    maps
+}
+
 /// `cover.jpg` dans un dossier propre au film, sinon `<nom>.jpg`.
 fn cover_path(file: &Path, output_dir: &Path) -> PathBuf {
     match file.parent() {
@@ -380,6 +423,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, k)| discogre_encode::StreamInfo {
                     index: i,
+                    id: None,
                     kind: *k,
                     codec: String::new(),
                     language: None,
@@ -410,6 +454,34 @@ mod tests {
             Err(CoreError::Verification(_))
         ));
         assert!(verify_output(&src, &media(6000.0, &[Video, Audio]), 4).is_err());
+    }
+
+    #[test]
+    fn keeps_one_subtitle_variant() {
+        use StreamKind::*;
+        let mut probe = media(
+            100.0,
+            &[Video, Audio, Subtitle, Subtitle, Subtitle, Subtitle],
+        );
+        for (i, id) in [(2, 0x20), (3, 0x2a), (4, 0x21), (5, 0x2b)] {
+            probe.streams[i].id = Some(id);
+        }
+        let mut t = discogre_dvd::select::tests_support::title();
+        t.subtitle_streams = [0x20, 0x21]
+            .iter()
+            .enumerate()
+            .map(|(i, id)| discogre_dvd::SubtitleStream {
+                index: i as u32,
+                language: None,
+                purpose: discogre_dvd::ifo::StreamPurpose::Normal,
+                stream_id: *id,
+            })
+            .collect();
+        assert_eq!(subtitle_maps(&probe, &t), ["0:v:0", "0:a?", "0:2", "0:4"]);
+        for s in &mut probe.streams {
+            s.id = None;
+        }
+        assert_eq!(subtitle_maps(&probe, &t), ["0:v:0", "0:a?", "0:s?"]);
     }
 
     #[test]

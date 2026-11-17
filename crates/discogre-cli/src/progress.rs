@@ -9,6 +9,10 @@ pub struct CliSink {
     bar: ProgressBar,
     stage: Mutex<Option<Stage>>,
     verbose: bool,
+    /// Hors terminal (journal, pipe), indicatif n'affiche rien : on écrit des lignes.
+    tty: bool,
+    /// Dernier palier de 10 % affiché en mode lignes.
+    last_decile: Mutex<u64>,
 }
 
 impl CliSink {
@@ -19,6 +23,8 @@ impl CliSink {
             bar,
             stage: Mutex::new(None),
             verbose,
+            tty: std::io::IsTerminal::is_terminal(&std::io::stderr()),
+            last_decile: Mutex::new(u64::MAX),
         }
     }
 
@@ -35,6 +41,14 @@ impl CliSink {
             .unwrap_or_else(|_| ProgressStyle::default_spinner())
     }
 
+    fn line(&self, msg: String) {
+        if self.tty {
+            self.bar.println(msg);
+        } else {
+            eprintln!("{msg}");
+        }
+    }
+
     pub fn finish(&self) {
         self.bar.finish_and_clear();
     }
@@ -47,10 +61,14 @@ impl ProgressSink for CliSink {
                 let mut cur = self.stage.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(prev) = *cur {
                     if prev != s {
-                        self.bar.println(format!("{:>13} ✓", prev.to_string()));
+                        self.line(format!("{:>13} ✓", prev.to_string()));
                     }
                 }
                 *cur = Some(s);
+                *self.last_decile.lock().unwrap_or_else(|e| e.into_inner()) = u64::MAX;
+                if !self.tty && s != Stage::Done {
+                    eprintln!("{:>13} …", s.to_string());
+                }
                 if s == Stage::Done {
                     self.bar.finish_and_clear();
                     return;
@@ -67,6 +85,14 @@ impl ProgressSink for CliSink {
                 total,
                 message,
             } => {
+                if !self.tty && total > 0 {
+                    let decile = current.min(total) * 10 / total;
+                    let mut last = self.last_decile.lock().unwrap_or_else(|e| e.into_inner());
+                    if *last != decile {
+                        *last = decile;
+                        eprintln!("{:>13}   {:>3} % {message}", "", decile * 10);
+                    }
+                }
                 if total > 0 {
                     if self.bar.length() != Some(total) {
                         self.bar.set_style(Self::bar_style());
@@ -76,16 +102,16 @@ impl ProgressSink for CliSink {
                 }
                 self.bar.set_message(message);
             }
-            ProgressEvent::Warning(w) => self.bar.println(format!("  ⚠ {w}")),
+            ProgressEvent::Warning(w) => self.line(format!("  ⚠ {w}")),
             ProgressEvent::Log(l) => {
                 if self.verbose {
-                    self.bar.println(format!("    {l}"));
+                    self.line(format!("    {l}"));
                 }
             }
             ProgressEvent::Finished { output_path } => {
-                self.bar.println(format!("  → {}", output_path.display()));
+                self.line(format!("  → {}", output_path.display()));
             }
-            ProgressEvent::Error(e) => self.bar.println(format!("  ✗ {e}")),
+            ProgressEvent::Error(e) => self.line(format!("  ✗ {e}")),
         }
     }
 }

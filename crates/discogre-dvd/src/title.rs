@@ -1,6 +1,6 @@
 //! Titres DVD construits à partir des IFO.
 
-use crate::ifo::{AudioCodec, StreamPurpose, TitleEntry, VideoAttr, Vts};
+use crate::ifo::{Aspect, AudioCodec, StreamPurpose, TitleEntry, VideoAttr, Vts};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -38,6 +38,9 @@ pub struct SubtitleStream {
     pub index: u32,
     pub language: Option<String>,
     pub purpose: StreamPurpose,
+    /// Identifiant MPEG du flux à lire pour l'aspect du titre (0x20 + n° physique :
+    /// variante « wide » en 16:9, « 4:3 » sinon). C'est l'`id` exposé par ffmpeg.
+    pub stream_id: u32,
 }
 
 impl DvdTitle {
@@ -86,10 +89,18 @@ impl DvdTitle {
             .iter()
             .enumerate()
             .filter(|(i, _)| first.subp_available(*i))
-            .map(|(i, s)| SubtitleStream {
-                index: i as u32,
-                language: s.language.clone(),
-                purpose: s.purpose,
+            .map(|(i, s)| {
+                let ctrl = first.subp_control[i];
+                let physical = match vts.video.aspect {
+                    Aspect::Ratio16x9 => (ctrl >> 16) & 0x1F,
+                    Aspect::Ratio4x3 => (ctrl >> 24) & 0x1F,
+                };
+                SubtitleStream {
+                    index: i as u32,
+                    language: s.language.clone(),
+                    purpose: s.purpose,
+                    stream_id: 0x20 | physical,
+                }
             })
             .collect();
         Some(Self {

@@ -31,6 +31,27 @@ fn is_noise(tok: &str) -> bool {
         "SIDEA",
         "SIDEB",
         "RETAIL",
+        // Codes pays/région (ISO 3166 alpha-3) fréquents sur les éditions européennes.
+        "GBR",
+        "GER",
+        "DEU",
+        "FRA",
+        "ESP",
+        "ITA",
+        "NLD",
+        "BEL",
+        "SWE",
+        "NOR",
+        "DNK",
+        "FIN",
+        "USA",
+        "CAN",
+        "AUS",
+        "NOR",
+        "DES",
+        "NORDIC",
+        "SCAN",
+        "BENELUX",
     ];
     if WORDS.contains(&tok) {
         return true;
@@ -128,6 +149,10 @@ mod tests {
             ("BOURNE_IDENTITY_16X9", Some("Bourne Identity")),
             ("AMÉLIE_POULAIN", Some("Amélie Poulain")),
             ("SERIE_S01_DISC_2", Some("Serie S01")),
+            (
+                "Pirates_Of_The_Carribean_4_GBR_DES",
+                Some("Pirates Of The Carribean 4"),
+            ),
             ("DVD_VIDEO", None),
             ("DVD", None),
             ("", None),

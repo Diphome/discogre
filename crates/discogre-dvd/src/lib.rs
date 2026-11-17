@@ -90,10 +90,12 @@ pub enum DvdError {
 }
 
 /// Arguments ffmpeg du remux sans perte d'un titre (étape 1, spec §5.3).
+/// `maps` : spécificateurs `-map` (vide = tous les flux).
 pub fn remux_args(
     source: &Path,
     title: u32,
     output: &Path,
+    maps: &[String],
     metadata: &[(String, String)],
 ) -> Vec<String> {
     let mut a: Vec<String> = [
@@ -109,8 +111,14 @@ pub fn remux_args(
     .map(|s| s.to_string())
     .collect();
     a.push(source.to_string_lossy().into_owned());
+    if maps.is_empty() {
+        a.extend(["-map".into(), "0".into()]);
+    }
+    for m in maps {
+        a.extend(["-map".into(), m.clone()]);
+    }
     a.extend(
-        ["-map", "0", "-c", "copy", "-max_muxing_queue_size", "4096"]
+        ["-c", "copy", "-max_muxing_queue_size", "4096"]
             .iter()
             .map(|s| s.to_string()),
     );
@@ -136,6 +144,7 @@ mod tests {
             Path::new("/dev/sr0"),
             3,
             Path::new("/tmp/t.mkv"),
+            &[],
             &[("title".into(), "Alien".into())],
         );
         let s = a.join(" ");
@@ -192,6 +201,8 @@ mod tests {
             "piste en non disponible dans la PGC"
         );
         assert_eq!(t1.subtitle_streams.len(), 1);
+        // 16:9 : n° physique « wide » (bits 16-20) ; le générateur met 0 → 0x20.
+        assert_eq!(t1.subtitle_streams[0].stream_id, 0x20);
         let t2 = DvdTitle::build(2, &vmg.titles[1], &vts).unwrap();
         assert_eq!(t2.audio_streams.len(), 2);
         // vts_ttn 9 inexistant.

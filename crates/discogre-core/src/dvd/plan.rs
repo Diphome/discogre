@@ -182,6 +182,7 @@ mod tests {
     fn stream(index: usize, kind: StreamKind, codec: &str, lang: Option<&str>) -> StreamInfo {
         StreamInfo {
             index,
+            id: None,
             kind,
             codec: codec.into(),
             language: lang.map(String::from),

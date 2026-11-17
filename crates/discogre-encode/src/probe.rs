@@ -19,6 +19,8 @@ pub enum StreamKind {
 pub struct StreamInfo {
     /// Index absolu dans le fichier.
     pub index: usize,
+    /// Identifiant du flux dans le conteneur (ex. 0x20 pour un sous-titre DVD).
+    pub id: Option<u32>,
     pub kind: StreamKind,
     pub codec: String,
     pub language: Option<String>,
@@ -59,6 +61,7 @@ struct Raw {
 #[derive(Deserialize)]
 struct RawStream {
     index: usize,
+    id: Option<String>,
     codec_type: Option<String>,
     codec_name: Option<String>,
     channels: Option<u32>,
@@ -103,6 +106,10 @@ pub fn parse(json: &str) -> Result<MediaInfo, EncodeError> {
             };
             StreamInfo {
                 index: s.index,
+                id: s
+                    .id
+                    .as_deref()
+                    .and_then(|i| u32::from_str_radix(i.trim_start_matches("0x"), 16).ok()),
                 kind: match s.codec_type.as_deref() {
                     Some("video") => StreamKind::Video,
                     Some("audio") => StreamKind::Audio,
@@ -165,7 +172,7 @@ mod tests {
         {"index": 0, "codec_name": "mpeg2video", "codec_type": "video", "width": 720, "height": 576, "field_order": "tt"},
         {"index": 1, "codec_name": "ac3", "codec_type": "audio", "channels": 6, "tags": {"language": "fre"}},
         {"index": 2, "codec_name": "ac3", "codec_type": "audio", "channels": 2, "tags": {"LANGUAGE": "eng", "title": "Commentaires"}},
-        {"index": 3, "codec_name": "dvd_subtitle", "codec_type": "subtitle", "tags": {"language": "und"}},
+        {"index": 3, "id": "0x2a", "codec_name": "dvd_subtitle", "codec_type": "subtitle", "tags": {"language": "und"}},
         {"index": 4, "codec_name": "bin_data", "codec_type": "data"}
       ],
       "chapters": [{"id": 0}, {"id": 1}, {"id": 2}],
@@ -191,6 +198,8 @@ mod tests {
             None
         );
         assert_eq!(m.streams[4].kind, StreamKind::Other);
+        assert_eq!(m.streams[3].id, Some(0x2a));
+        assert_eq!(m.streams[0].id, None);
     }
 
     #[test]

@@ -278,7 +278,8 @@ impl Default for GeneralConfig {
     fn default() -> Self {
         Self {
             output_dir: PathBuf::from("~/Rips"),
-            temp_dir: PathBuf::from("/tmp/discogre"),
+            // Pas /tmp : souvent un tmpfs en RAM, trop petit pour un remux DVD.
+            temp_dir: PathBuf::from("~/.cache/discogre"),
             auto_eject: true,
             auto_rip: false,
             default_profile: "standard".to_string(),

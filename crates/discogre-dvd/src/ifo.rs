@@ -348,19 +348,24 @@ pub fn parse_vts(data: &[u8]) -> R<Vts> {
 
 fn parse_ptt_srpt(b: &Buf, base: usize) -> R<Vec<Vec<Ptt>>> {
     let n = b.u16(base)? as usize;
+    // Certains disques ont un last_byte faux : on le borne aux données.
     let last_byte = b.u32(base + 4)? as usize;
-    let end = base + last_byte + 1;
+    let end = (base + last_byte + 1).min(b.0.len());
     let offsets = (0..n)
         .map(|i| b.u32(base + 8 + i * 4).map(|o| base + o as usize))
         .collect::<R<Vec<_>>>()?;
     let mut titles = Vec::with_capacity(n);
     for (i, &start) in offsets.iter().enumerate() {
-        let stop = offsets.get(i + 1).copied().unwrap_or(end);
-        if stop < start || (stop - start) % 4 != 0 {
-            return Err(IfoError::Invalid(format!("table PTT {i} mal formée")));
-        }
-        let entries = (start..stop)
-            .step_by(4)
+        // Comme libdvdread : taille négative → 0, reste de division ignoré.
+        let stop = offsets
+            .get(i + 1)
+            .copied()
+            .unwrap_or(end)
+            .min(end)
+            .max(start);
+        let count = (stop - start) / 4;
+        let entries = (0..count)
+            .map(|k| start + k * 4)
             .map(|o| {
                 Ok(Ptt {
                     pgcn: b.u16(o)?,
