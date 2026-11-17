@@ -3,6 +3,7 @@
 use crate::info::{channels, video_summary};
 use crate::progress::CliSink;
 use discogre_config::Config;
+use discogre_core::cd::{CdJob, parse_tracks, rip_cd};
 use discogre_core::dvd::{DvdJob, rip_dvd};
 use discogre_core::{Analysis, run_job};
 use discogre_dvd::format_duration;
@@ -20,7 +21,7 @@ pub struct RipArgs<'a> {
 pub fn run(config: &Config, args: RipArgs) -> anyhow::Result<()> {
     let started = Instant::now();
     println!("Analyse de {} …", args.device.display());
-    let analysis = discogre_core::analyze(args.device)?;
+    let analysis = discogre_core::analyze(args.device, config)?;
     match analysis {
         Analysis::Dvd(a) => {
             if args.tracks.is_some() {
@@ -81,6 +82,42 @@ pub fn run(config: &Config, args: RipArgs) -> anyhow::Result<()> {
                 format_duration(started.elapsed().as_secs_f64()),
                 out.display(),
                 size as f64 / 1e9
+            );
+        }
+        Analysis::Cd(a) => {
+            if args.title.is_some() {
+                eprintln!("⚠ --title ignoré pour un CD (utilisez --tracks)");
+            }
+            for w in &a.warnings {
+                eprintln!("⚠ {w}");
+            }
+            let available: Vec<u32> = a.toc.audio_tracks().map(|t| t.number).collect();
+            let tracks = args
+                .tracks
+                .map(|t| parse_tracks(t, &available))
+                .transpose()?;
+            let eject = config.general.auto_eject && !args.no_eject;
+            let job = CdJob::new(&a, None, tracks, config.clone(), eject);
+            println!(
+                "CD « {} — {} » : {} piste(s) → {:?} vers {}",
+                job.album.artist,
+                job.album.title,
+                job.tracks.len(),
+                config.cd.format,
+                config.general.output_dir.display()
+            );
+            let cancel = crate::install_ctrlc();
+            let sink = CliSink::new(args.verbose);
+            let result = run_job(&config.general.temp_dir, &sink, &cancel, |ctx, work| {
+                rip_cd(&job, ctx, work)
+            });
+            sink.finish();
+            let dir = result?;
+            println!(
+                "\n✓ Terminé en {} : {}\n  journal : {}",
+                format_duration(started.elapsed().as_secs_f64()),
+                dir.display(),
+                dir.join("rip.log").display()
             );
         }
     }

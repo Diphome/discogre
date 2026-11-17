@@ -1,21 +1,161 @@
-use crate::CdError;
-use std::path::{Path, PathBuf};
+//! Extraction d'une piste via cd-paranoia.
 
-#[expect(dead_code, reason = "utilisé par extract_track (Phase 1)")]
-pub struct CdExtractor {
-    device: PathBuf,
-    read_offset: i32,
+use crate::{CdError, Track};
+use discogre_process::{CancelToken, ProcessError, Stream};
+use std::path::Path;
+use std::process::Command;
+
+/// Mots de 16 bits par secteur audio (2352 octets).
+const WORDS_PER_SECTOR: u64 = 1176;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paranoia {
+    Full,
+    Overlap,
+    Disable,
 }
 
-impl CdExtractor {
-    pub fn new(device: &Path, read_offset: i32) -> Self {
-        Self {
-            device: device.to_path_buf(),
-            read_offset,
+/// Bilan d'une extraction : incidents signalés par cd-paranoia.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExtractReport {
+    /// Secteurs abandonnés (`skip`) : données probablement altérées.
+    pub skips: u32,
+    /// Rayures détectées/réparées.
+    pub scratches: u32,
+    /// Corrections et instabilités (`jitter`, `drift`…).
+    pub corrections: u32,
+}
+
+pub fn args(
+    device: &Path,
+    read_offset: i32,
+    mode: Paranoia,
+    track: u32,
+    output: &Path,
+) -> Vec<String> {
+    let mut a = vec![
+        "-d".to_string(),
+        device.to_string_lossy().into_owned(),
+        "-O".into(),
+        read_offset.to_string(),
+    ];
+    match mode {
+        Paranoia::Full => {}
+        Paranoia::Overlap => a.push("-Y".into()),
+        Paranoia::Disable => a.push("-Z".into()),
+    }
+    a.extend([
+        "-e".into(),
+        "-w".into(),
+        track.to_string(),
+        output.to_string_lossy().into_owned(),
+    ]);
+    a
+}
+
+/// Ligne `##: <code> [<fonction>] @ <position en mots>`.
+pub fn parse_progress(line: &str) -> Option<(String, u64)> {
+    let rest = line.strip_prefix("##:")?;
+    let open = rest.find('[')?;
+    let close = rest[open..].find(']')? + open;
+    let func = rest[open + 1..close].to_string();
+    let pos = rest[close + 1..]
+        .trim()
+        .strip_prefix('@')?
+        .trim()
+        .parse()
+        .ok()?;
+    Some((func, pos))
+}
+
+/// Extrait `track` vers `output` (WAV). `on_progress(secteurs lus, total)`.
+pub fn extract_track(
+    device: &Path,
+    track: &Track,
+    read_offset: i32,
+    mode: Paranoia,
+    output: &Path,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<ExtractReport, CdError> {
+    let mut cmd = Command::new("cd-paranoia");
+    cmd.args(args(device, read_offset, mode, track.number, output));
+    let total = u64::from(track.sector_count());
+    let start = u64::from(track.start_lba);
+    let mut report = ExtractReport::default();
+    let mut last_sector = 0;
+    let result = discogre_process::run(&mut cmd, cancel, |stream, line| {
+        if stream != Stream::Stderr {
+            return;
         }
+        let Some((func, pos)) = parse_progress(line) else {
+            return;
+        };
+        match func.as_str() {
+            "skip" => report.skips += 1,
+            "scratch" | "scratch repair" => report.scratches += 1,
+            "jitter" | "drift" | "correction" | "dropped" | "duped" => report.corrections += 1,
+            _ => {}
+        }
+        let sector = (pos / WORDS_PER_SECTOR).saturating_sub(start).min(total);
+        if sector > last_sector {
+            last_sector = sector;
+            on_progress(sector, total);
+        }
+    });
+    match result {
+        Ok(_) => Ok(report),
+        Err(ProcessError::Cancelled) => Err(CdError::Cancelled),
+        Err(ProcessError::NotFound(p)) => Err(CdError::ToolMissing(p)),
+        Err(e) => Err(CdError::ReadError {
+            track: track.number,
+            message: e.to_string(),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_args() {
+        let a = args(
+            Path::new("/dev/sr0"),
+            6,
+            Paranoia::Overlap,
+            3,
+            Path::new("/t/03.wav"),
+        );
+        assert_eq!(a.join(" "), "-d /dev/sr0 -O 6 -Y -e -w 3 /t/03.wav");
+        let a = args(
+            Path::new("/dev/sr0"),
+            -30,
+            Paranoia::Full,
+            1,
+            Path::new("x.wav"),
+        );
+        assert_eq!(a.join(" "), "-d /dev/sr0 -O -30 -e -w 1 x.wav");
     }
 
-    pub fn extract_track(&self, _track_number: u32, _output: &Path) -> Result<PathBuf, CdError> {
-        todo!("Phase 1 : extraction via libcdio-paranoia")
+    #[test]
+    fn parses_progress_lines() {
+        assert_eq!(
+            parse_progress("##: 0 [read] @ 176400"),
+            Some(("read".into(), 176400))
+        );
+        assert_eq!(
+            parse_progress("##: 6 [skip] @ 1176"),
+            Some(("skip".into(), 1176))
+        );
+        assert_eq!(
+            parse_progress("##: -2 [wrote] @ 2352"),
+            Some(("wrote".into(), 2352))
+        );
+        assert_eq!(
+            parse_progress("##: 5 [scratch repair] @ 10"),
+            Some(("scratch repair".into(), 10))
+        );
+        assert_eq!(parse_progress("Ripping from sector 0"), None);
     }
 }

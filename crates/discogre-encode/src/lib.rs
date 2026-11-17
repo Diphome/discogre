@@ -1,5 +1,6 @@
 //! Pilotage des outils d'encodage externes.
 
+pub mod audio;
 pub mod caps;
 pub mod idet;
 pub mod probe;

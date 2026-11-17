@@ -1,13 +1,15 @@
 //! `discogre info`.
 
+use discogre_config::Config;
 use discogre_core::Analysis;
+use discogre_core::cd::CdAnalysis;
 use discogre_core::dvd::DvdAnalysis;
 use discogre_detect::{DiscInfo, SourceKind};
 use discogre_dvd::{DvdTitle, format_duration, select::MIN_DURATION_SECS};
 use std::path::Path;
 
-pub fn run(device: &Path, json: bool) -> anyhow::Result<()> {
-    let analysis = match discogre_core::analyze(device) {
+pub fn run(device: &Path, config: &Config, json: bool) -> anyhow::Result<()> {
+    let analysis = match discogre_core::analyze(device, config) {
         Ok(a) => a,
         // Disque non analysable (Blu-ray, données…) : afficher au moins la détection.
         Err(discogre_core::CoreError::UnsupportedDisc(why)) => {
@@ -28,6 +30,7 @@ pub fn run(device: &Path, json: bool) -> anyhow::Result<()> {
     }
     match analysis {
         Analysis::Dvd(a) => print_dvd(&a),
+        Analysis::Cd(a) => print_cd(&a),
     }
     Ok(())
 }
@@ -159,6 +162,51 @@ fn print_dvd(a: &DvdAnalysis) {
         );
     }
     for w in &a.disc.warnings {
+        println!("⚠ {w}");
+    }
+}
+
+fn print_cd(a: &CdAnalysis) {
+    print_header(&a.info, None);
+    let toc = &a.toc;
+    println!(
+        "Pistes  : {} audio{} — {}",
+        toc.track_count(),
+        if toc.is_mixed() { " (+ données)" } else { "" },
+        format_duration(toc.total_duration_secs())
+    );
+    println!("Disc ID : {}", a.musicbrainz_id);
+    let album = a.releases.first();
+    if let Some(r) = album {
+        println!(
+            "Album   : {} — {}{}",
+            r.artist,
+            r.title,
+            r.year.map(|y| format!(" ({y})")).unwrap_or_default()
+        );
+        if a.releases.len() > 1 {
+            println!(
+                "          ({} éditions trouvées sur MusicBrainz, la première est utilisée)",
+                a.releases.len()
+            );
+        }
+    }
+    println!();
+    for t in toc.audio_tracks() {
+        let title = album
+            .and_then(|r| r.track(t.number))
+            .map(|m| match &m.artist {
+                Some(ar) => format!("{} — {ar}", m.title),
+                None => m.title.clone(),
+            })
+            .unwrap_or_default();
+        println!(
+            "  {:>2}  {:>7}  {title}",
+            t.number,
+            format_duration(t.duration_secs())
+        );
+    }
+    for w in &a.warnings {
         println!("⚠ {w}");
     }
 }

@@ -2,6 +2,7 @@
 //! dossiers temporaires et pipelines DVD/CD.
 
 mod analyze;
+pub mod cd;
 pub mod deliver;
 pub mod dvd;
 mod error;
