@@ -5,14 +5,12 @@ use indicatif::{ProgressBar, ProgressStyle};
 use std::sync::Mutex;
 use std::time::Duration;
 
-#[expect(dead_code, reason = "branché sur `rip` en v0.2")]
 pub struct CliSink {
     bar: ProgressBar,
     stage: Mutex<Option<Stage>>,
     verbose: bool,
 }
 
-#[expect(dead_code, reason = "branché sur `rip` en v0.2")]
 impl CliSink {
     pub fn new(verbose: bool) -> Self {
         let bar = ProgressBar::new_spinner();

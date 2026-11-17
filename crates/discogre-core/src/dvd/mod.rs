@@ -1,0 +1,437 @@
+//! Pipeline DVD : analyse, métadonnées, remux, encodage, vérification, livraison.
+
+pub mod plan;
+
+use crate::naming::{self, Vars};
+use crate::{CoreError, Ctx, Stage, WorkDir, deliver, space};
+use discogre_config::{Config, VideoCodec};
+use discogre_detect::{DiscInfo, SourceKind};
+use discogre_dvd::{DvdDisc, DvdError, DvdTitle, Selection};
+use discogre_encode::{EncodeError, MediaInfo, StreamKind};
+use discogre_metadata::{MovieMetadata, clean_volume_label, tmdb::TmdbClient};
+use std::path::{Path, PathBuf};
+
+pub use plan::StreamSelection;
+
+/// Écart de durée toléré entre le remux et la sortie encodée.
+const DURATION_TOLERANCE_SECS: f64 = 2.0;
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DvdAnalysis {
+    pub info: DiscInfo,
+    pub disc: DvdDisc,
+    pub selection: Selection,
+}
+
+impl DvdAnalysis {
+    /// Titre principal, ou `title` s'il est fourni.
+    pub fn pick(&self, title: Option<u32>) -> Result<&DvdTitle, CoreError> {
+        let index = match title {
+            Some(t) => t,
+            None => self
+                .selection
+                .main
+                .ok_or_else(|| CoreError::Analysis("aucun titre de plus d'une minute".into()))?,
+        };
+        self.disc.title(index).ok_or_else(|| {
+            CoreError::Analysis(format!(
+                "titre {index} inexistant (titres : 1–{})",
+                self.disc.titles.len()
+            ))
+        })
+    }
+
+    /// Nom lisible tiré du label du volume.
+    pub fn display_name(&self) -> Option<String> {
+        self.disc
+            .volume_label
+            .as_deref()
+            .or(self.info.label.as_deref())
+            .and_then(clean_volume_label)
+    }
+}
+
+pub fn analyze_dvd(info: DiscInfo) -> Result<DvdAnalysis, CoreError> {
+    let disc = DvdDisc::open(&info.device_path).map_err(|e| match e {
+        DvdError::NoVideoTs => {
+            CoreError::UnsupportedDisc("disque sans VIDEO_TS (disque de données ?)".into())
+        }
+        e => CoreError::Analysis(e.to_string()),
+    })?;
+    if disc.titles.is_empty() {
+        return Err(CoreError::Analysis("aucun titre lisible sur le DVD".into()));
+    }
+    let selection = disc.select_main();
+    Ok(DvdAnalysis {
+        info,
+        disc,
+        selection,
+    })
+}
+
+/// Paramètres d'un rip DVD.
+#[derive(Debug, Clone)]
+pub struct DvdJob {
+    pub source: PathBuf,
+    pub source_kind: SourceKind,
+    pub title: DvdTitle,
+    /// Label nettoyé, utilisé pour la recherche et à défaut de métadonnées.
+    pub name_hint: Option<String>,
+    pub label: Option<String>,
+    /// Configuration effective (profil appliqué).
+    pub config: Config,
+    pub eject: bool,
+    /// Métadonnées déjà choisies (TUI) ; sinon recherche TMDb automatique.
+    pub movie: Option<MovieMetadata>,
+    pub streams: StreamSelection,
+}
+
+impl DvdJob {
+    pub fn new(analysis: &DvdAnalysis, title: &DvdTitle, config: Config, eject: bool) -> Self {
+        Self {
+            source: analysis.info.device_path.clone(),
+            source_kind: analysis.info.source,
+            title: title.clone(),
+            name_hint: analysis.display_name(),
+            label: analysis
+                .disc
+                .volume_label
+                .clone()
+                .or(analysis.info.label.clone()),
+            config,
+            eject,
+            movie: None,
+            streams: StreamSelection::default(),
+        }
+    }
+}
+
+struct Naming {
+    title: String,
+    year: Option<u16>,
+    poster: Option<Vec<u8>>,
+}
+
+fn resolve_naming(job: &DvdJob, ctx: &Ctx) -> Naming {
+    let meta = &job.config.metadata;
+    let mut movie = job.movie.clone();
+    let mut client = None;
+    if movie.is_none() && meta.tmdb_enabled && !meta.tmdb_api_key.trim().is_empty() {
+        match (
+            TmdbClient::new(meta.tmdb_api_key.clone(), meta.tmdb_language.clone()),
+            job.name_hint.as_deref(),
+        ) {
+            (Ok(c), Some(q)) => {
+                ctx.progress(0, 0, format!("recherche TMDb « {q} »"));
+                match c.find_movie(q, Some(job.title.duration_secs)) {
+                    Ok(Some(m)) => {
+                        ctx.log(format!(
+                            "TMDb : {} ({})",
+                            m.title,
+                            m.year.map(|y| y.to_string()).unwrap_or_default()
+                        ));
+                        movie = Some(m);
+                    }
+                    Ok(None) => ctx.warn(format!("TMDb : aucun film correspondant à « {q} »")),
+                    Err(e) => ctx.warn(format!("TMDb : {e}")),
+                }
+                client = Some(c);
+            }
+            (Err(e), _) => ctx.warn(format!("TMDb : {e}")),
+            (Ok(_), None) => ctx.warn("TMDb : label du disque inexploitable, recherche ignorée"),
+        }
+    }
+    let poster = match (&movie, meta.cover_art) {
+        (Some(m), true) if m.poster_path.is_some() => {
+            let c = client.or_else(|| {
+                TmdbClient::new(meta.tmdb_api_key.clone(), meta.tmdb_language.clone()).ok()
+            });
+            c.and_then(|c| match c.fetch_poster(m) {
+                Ok(p) => Some(p),
+                Err(e) => {
+                    ctx.warn(format!("poster TMDb : {e}"));
+                    None
+                }
+            })
+        }
+        _ => None,
+    };
+    match movie {
+        Some(m) => Naming {
+            title: m.title,
+            year: m.year,
+            poster,
+        },
+        None => Naming {
+            title: job
+                .name_hint
+                .clone()
+                .unwrap_or_else(|| format!("DVD titre {}", job.title.index)),
+            year: None,
+            poster: None,
+        },
+    }
+}
+
+fn map_extract_error(e: EncodeError) -> CoreError {
+    match e {
+        EncodeError::Failed(msg)
+            if msg.contains("ncrypt") || msg.to_lowercase().contains("css") =>
+        {
+            CoreError::MissingDependency(format!(
+                "DVD chiffré illisible — installez libdvdcss (Arch : pacman -S libdvdcss ; \
+                 Debian/Ubuntu : apt install libdvd-pkg && dpkg-reconfigure libdvd-pkg)\n{msg}"
+            ))
+        }
+        EncodeError::Failed(msg) => CoreError::Extraction(msg),
+        e => e.into(),
+    }
+}
+
+/// Exécute un rip DVD complet dans `work`. Retourne le chemin du fichier livré.
+pub fn rip_dvd(job: &DvdJob, ctx: &Ctx, work: &mut WorkDir) -> Result<PathBuf, CoreError> {
+    let cfg = &job.config;
+    let title = &job.title;
+
+    // --- Métadonnées et destination
+    ctx.stage(Stage::Metadata);
+    let naming_info = resolve_naming(job, ctx);
+    let mut vars = Vars::new();
+    vars.set("title", &naming_info.title)
+        .set_opt("year", naming_info.year)
+        .set_opt("label", job.label.as_deref());
+    let ext = cfg.dvd.container.extension();
+    let dest = cfg
+        .general
+        .output_dir
+        .join(naming::render(&cfg.dvd.naming, &vars, Some(ext)));
+    ctx.log(format!("destination : {}", dest.display()));
+    let mut metadata = vec![("title".to_string(), naming_info.title.clone())];
+    if let Some(y) = naming_info.year {
+        metadata.push(("date".into(), y.to_string()));
+    }
+
+    // --- Espace disque
+    let size = title.size_bytes.max(1);
+    space::ensure_space(work.path(), size + size / 10)?;
+    let out_need = if cfg.dvd.codec == VideoCodec::Copy {
+        size + size / 20
+    } else {
+        size / 2
+    };
+    space::ensure_space(&cfg.general.output_dir, out_need)?;
+
+    // --- Étape 1 : remux sans perte
+    ctx.check_cancel()?;
+    ctx.stage(Stage::Extract);
+    let remux = work.join("title.mkv");
+    let args = discogre_dvd::remux_args(&job.source, title.index, &remux, &metadata);
+    let total = title.duration_secs.max(1.0) as u64;
+    discogre_encode::run_ffmpeg(&args, ctx.cancel, |p| {
+        ctx.progress(
+            p.out_time_secs as u64,
+            total,
+            format!("titre {} — {:.1}x", title.index, p.speed),
+        );
+    })
+    .map_err(map_extract_error)?;
+
+    if job.eject && job.source_kind == SourceKind::Drive {
+        if let Err(e) = discogre_detect::eject(&job.source) {
+            ctx.warn(format!("éjection impossible : {e}"));
+        }
+    }
+
+    let src = discogre_encode::probe(&remux, &[], ctx.cancel)?;
+    check_remux(&src, title, ctx)?;
+
+    // --- Étape 2 : encodage
+    let final_file = if cfg.dvd.codec == VideoCodec::Copy {
+        if !job.streams.audio.is_none() || !job.streams.subtitles.is_none() {
+            ctx.warn("profil sans ré-encodage : toutes les pistes sont conservées");
+        }
+        remux.clone()
+    } else {
+        ctx.check_cancel()?;
+        ctx.stage(Stage::Encode);
+        let deinterlace = cfg.dvd.auto_deinterlace && {
+            ctx.progress(0, 0, "analyse de l'entrelacement");
+            let stats =
+                discogre_encode::idet::detect(&remux, src.duration_secs, 3, 1000, ctx.cancel)?;
+            ctx.log(format!(
+                "idet : {:.0} % d'images entrelacées ({} TFF, {} BFF, {} progressives)",
+                stats.interlaced_ratio() * 100.0,
+                stats.tff,
+                stats.bff,
+                stats.progressive
+            ));
+            stats.is_interlaced()
+        };
+        let encoded = work.join(&format!("encoded.{ext}"));
+        let plan = plan::plan(
+            &src,
+            &remux,
+            &encoded,
+            cfg,
+            deinterlace,
+            &job.streams,
+            metadata.clone(),
+        );
+        for w in &plan.warnings {
+            ctx.warn(w.clone());
+        }
+        let total = src.duration_secs.max(1.0) as u64;
+        discogre_encode::run_ffmpeg(&plan.job.args(), ctx.cancel, |p| {
+            ctx.progress(
+                p.out_time_secs as u64,
+                total,
+                format!("{:.0} i/s — {:.2}x", p.fps, p.speed),
+            );
+        })?;
+
+        // --- Vérification
+        ctx.stage(Stage::Verify);
+        let out = discogre_encode::probe(&encoded, &[], ctx.cancel)?;
+        verify_output(&src, &out, plan.job.output_stream_count())?;
+        encoded
+    };
+
+    // --- Livraison
+    ctx.stage(Stage::Tag);
+    let delivered = deliver::move_unique(&final_file, &dest)?;
+    if delivered != dest {
+        ctx.warn(format!(
+            "{} existait déjà : livré sous {}",
+            dest.display(),
+            delivered.display()
+        ));
+    }
+    if let Some(poster) = naming_info.poster {
+        let cover = cover_path(&delivered, &cfg.general.output_dir);
+        if !cover.exists() {
+            if let Err(e) = std::fs::write(&cover, poster) {
+                ctx.warn(format!("écriture du poster impossible : {e}"));
+            }
+        }
+    }
+    Ok(delivered)
+}
+
+/// `cover.jpg` dans un dossier propre au film, sinon `<nom>.jpg`.
+fn cover_path(file: &Path, output_dir: &Path) -> PathBuf {
+    match file.parent() {
+        Some(dir) if dir != output_dir => dir.join("cover.jpg"),
+        _ => file.with_extension("jpg"),
+    }
+}
+
+fn check_remux(src: &MediaInfo, title: &DvdTitle, ctx: &Ctx) -> Result<(), CoreError> {
+    if src.count(StreamKind::Video) == 0 {
+        return Err(CoreError::Extraction(
+            "le remux ne contient aucune piste vidéo".into(),
+        ));
+    }
+    // Les durées IFO sont indicatives : simple avertissement.
+    if title.duration_secs > 0.0 && src.duration_secs < title.duration_secs * 0.95 {
+        ctx.warn(format!(
+            "remux plus court que prévu ({:.0} s au lieu de {:.0} s) : disque rayé ou titre leurre ?",
+            src.duration_secs, title.duration_secs
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_output(
+    src: &MediaInfo,
+    out: &MediaInfo,
+    expected_streams: usize,
+) -> Result<(), CoreError> {
+    let delta = (out.duration_secs - src.duration_secs).abs();
+    if delta > DURATION_TOLERANCE_SECS {
+        return Err(CoreError::Verification(format!(
+            "durée de sortie {:.1} s, source {:.1} s (écart {delta:.1} s)",
+            out.duration_secs, src.duration_secs
+        )));
+    }
+    let n = out
+        .streams
+        .iter()
+        .filter(|s| s.kind != StreamKind::Other)
+        .count();
+    if n != expected_streams {
+        return Err(CoreError::Verification(format!(
+            "{n} flux en sortie, {expected_streams} attendus"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn media(duration: f64, kinds: &[StreamKind]) -> MediaInfo {
+        MediaInfo {
+            duration_secs: duration,
+            format_name: String::new(),
+            chapters: 0,
+            streams: kinds
+                .iter()
+                .enumerate()
+                .map(|(i, k)| discogre_encode::StreamInfo {
+                    index: i,
+                    kind: *k,
+                    codec: String::new(),
+                    language: None,
+                    title: None,
+                    channels: None,
+                    width: None,
+                    height: None,
+                    field_order: None,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn verify_detects_truncation_and_missing_streams() {
+        use StreamKind::*;
+        let src = media(6000.0, &[Video, Audio, Audio, Subtitle]);
+        assert!(
+            verify_output(
+                &src,
+                &media(5999.0, &[Video, Audio, Audio, Subtitle, Other]),
+                4
+            )
+            .is_ok()
+        );
+        assert!(matches!(
+            verify_output(&src, &media(3000.0, &[Video, Audio, Audio, Subtitle]), 4),
+            Err(CoreError::Verification(_))
+        ));
+        assert!(verify_output(&src, &media(6000.0, &[Video, Audio]), 4).is_err());
+    }
+
+    #[test]
+    fn cover_location() {
+        let out = Path::new("/rips");
+        assert_eq!(
+            cover_path(Path::new("/rips/Alien (1979)/Alien (1979).mkv"), out),
+            Path::new("/rips/Alien (1979)/cover.jpg")
+        );
+        assert_eq!(
+            cover_path(Path::new("/rips/Alien.mkv"), out),
+            Path::new("/rips/Alien.jpg")
+        );
+    }
+
+    #[test]
+    fn css_error_hint() {
+        let e = map_extract_error(EncodeError::Failed(
+            "libdvdread: Encrypted DVD support unavailable".into(),
+        ));
+        assert!(matches!(e, CoreError::MissingDependency(_)));
+        let e = map_extract_error(EncodeError::Failed("I/O error".into()));
+        assert!(matches!(e, CoreError::Extraction(_)));
+    }
+}

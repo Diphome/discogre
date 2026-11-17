@@ -1,7 +1,11 @@
 //! Orchestration des rips : événements de progression, annulation,
 //! dossiers temporaires et pipelines DVD/CD.
 
+mod analyze;
+pub mod deliver;
+pub mod dvd;
 mod error;
+pub mod lang;
 pub mod naming;
 mod pipeline;
 pub mod space;
@@ -9,6 +13,7 @@ mod workdir;
 
 use std::path::PathBuf;
 
+pub use analyze::{Analysis, analyze};
 pub use discogre_process::CancelToken;
 pub use error::CoreError;
 pub use pipeline::{Ctx, run_job};

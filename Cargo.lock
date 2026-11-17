@@ -655,6 +655,7 @@ dependencies = [
  "discogre-config",
  "discogre-core",
  "discogre-detect",
+ "discogre-dvd",
  "discogre-encode",
  "discogre-process",
  "discogre-tui",
@@ -750,7 +751,8 @@ dependencies = [
 name = "discogre-dvd"
 version = "0.1.0"
 dependencies = [
- "discogre-decrypt",
+ "libdvdread-sys",
+ "serde",
  "thiserror",
  "tracing",
 ]
@@ -775,7 +777,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "tokio",
  "tracing",
 ]
 
