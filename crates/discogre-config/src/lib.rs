@@ -62,7 +62,11 @@ pub struct CdConfig {
 #[serde(default)]
 pub struct DvdConfig {
     pub codec: VideoCodec,
+    /// CRF en logiciel ; en VAAPI, QP (H.264/H.265) ou ×4 en qindex (AV1).
     pub crf: u8,
+    pub encoder: EncoderBackend,
+    /// Périphérique DRM utilisé par VAAPI.
+    pub vaapi_device: PathBuf,
     pub speed: Speed,
     pub ten_bit: bool,
     pub auto_deinterlace: bool,
@@ -321,6 +325,8 @@ impl Default for DvdConfig {
         Self {
             codec: VideoCodec::H265,
             crf: 20,
+            encoder: EncoderBackend::Software,
+            vaapi_device: PathBuf::from("/dev/dri/renderD128"),
             speed: Speed::Medium,
             ten_bit: false,
             auto_deinterlace: true,

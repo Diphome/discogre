@@ -1,7 +1,9 @@
 //! Plan d'encodage d'un titre remuxé : choix des codecs, pistes et dispositions.
 
 use crate::lang;
-use discogre_config::{Config, Container, DeinterlaceMethod, SubtitleMode, VideoCodec};
+use discogre_config::{
+    Config, Container, DeinterlaceMethod, EncoderBackend, SubtitleMode, VideoCodec,
+};
 use discogre_encode::{
     AudioAction, AudioOut, MediaInfo, StreamKind, SubtitleOut, VideoJob, VideoOut,
 };
@@ -29,11 +31,15 @@ pub fn deinterlace_filter(method: DeinterlaceMethod) -> String {
 
 fn video_out(cfg: &Config, deinterlace: bool) -> VideoOut {
     let d = &cfg.dvd;
-    let (encoder, preset) = match d.codec {
-        VideoCodec::Copy => return VideoOut::Copy,
-        VideoCodec::H265 => ("libx265", d.speed.x26x_name().to_string()),
-        VideoCodec::H264 => ("libx264", d.speed.x26x_name().to_string()),
-        VideoCodec::Av1 => ("libsvtav1", d.speed.svtav1_preset().to_string()),
+    let vaapi = d.encoder == EncoderBackend::Vaapi;
+    let (encoder, preset) = match (d.codec, vaapi) {
+        (VideoCodec::Copy, _) => return VideoOut::Copy,
+        (VideoCodec::H265, false) => ("libx265", d.speed.x26x_name().to_string()),
+        (VideoCodec::H264, false) => ("libx264", d.speed.x26x_name().to_string()),
+        (VideoCodec::Av1, false) => ("libsvtav1", d.speed.svtav1_preset().to_string()),
+        (VideoCodec::H265, true) => ("hevc_vaapi", String::new()),
+        (VideoCodec::H264, true) => ("h264_vaapi", String::new()),
+        (VideoCodec::Av1, true) => ("av1_vaapi", String::new()),
     };
     VideoOut::Encode {
         encoder: encoder.into(),
@@ -45,6 +51,7 @@ fn video_out(cfg: &Config, deinterlace: bool) -> VideoOut {
         } else {
             vec![]
         },
+        hw_device: vaapi.then(|| d.vaapi_device.to_string_lossy().into_owned()),
     }
 }
 
@@ -314,6 +321,24 @@ mod tests {
             } => {
                 assert_eq!(encoder, "libsvtav1");
                 assert_eq!(preset, "6");
+            }
+            v => panic!("{v:?}"),
+        }
+    }
+
+    #[test]
+    fn gpu_profile_uses_vaapi_av1() {
+        let cfg = Config::default().resolve(Some("gpu"), None).unwrap();
+        match p(&cfg, true, StreamSelection::default()).job.video {
+            VideoOut::Encode {
+                encoder,
+                hw_device,
+                filters,
+                ..
+            } => {
+                assert_eq!(encoder, "av1_vaapi");
+                assert_eq!(hw_device.as_deref(), Some("/dev/dri/renderD128"));
+                assert_eq!(filters.len(), 1);
             }
             v => panic!("{v:?}"),
         }

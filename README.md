@@ -56,6 +56,7 @@ Options utiles :
 discogre rip --title 3            # DVD : forcer un titre
 discogre rip --tracks 1,3-5       # CD : sélection de pistes
 discogre rip --profile rapide     # H.264 crf 22 veryfast
+discogre rip --profile gpu        # AV1 encodé sur le GPU (VAAPI), ~10× plus rapide
 discogre rip --profile archive    # DVD : copie sans ré-encodage (MPEG-2 d'origine)
 discogre rip --output ~/Films --no-eject
 discogre --device film.iso info   # une image ISO ou un dossier VIDEO_TS
@@ -90,7 +91,9 @@ preferred_languages = ["fr", "en"]  # choix de la piste audio et des sous-titres
 
 [dvd]
 codec = "h265"        # h265 | h264 | av1 | copy
-crf = 20
+crf = 20              # en vaapi : QP (h264/h265) ou qindex/4 (av1)
+encoder = "software"  # software | vaapi (GPU AMD/Intel, voir `discogre doctor`)
+vaapi_device = "/dev/dri/renderD128"
 speed = "medium"      # ultrafast … veryslow
 ten_bit = false
 container = "mkv"     # mkv | mp4 (pas de sous-titres DVD en mp4)

@@ -13,6 +13,9 @@ pub struct Capabilities {
     pub libx265: bool,
     pub libsvtav1: bool,
     pub libopus: bool,
+    pub h264_vaapi: bool,
+    pub hevc_vaapi: bool,
+    pub av1_vaapi: bool,
 }
 
 fn stdout_of(args: &[&str]) -> Option<String> {
@@ -62,6 +65,9 @@ pub fn parse(version_out: &str, demuxers: &str, encoders: &str) -> Capabilities 
         libx265: has(encoders, "libx265"),
         libsvtav1: has(encoders, "libsvtav1"),
         libopus: has(encoders, "libopus"),
+        h264_vaapi: has(encoders, "h264_vaapi"),
+        hevc_vaapi: has(encoders, "hevc_vaapi"),
+        av1_vaapi: has(encoders, "av1_vaapi"),
         version,
     }
 }
@@ -75,12 +81,13 @@ mod tests {
         let c = parse(
             "ffmpeg version n9.0.2 Copyright (c) 2000-2026\nbuilt with gcc",
             " D   dvdvideo        DVD-Video\n D   microdvd        MicroDVD",
-            " V....D libx265              libx265 H.265 / HEVC (codec hevc)\n A....D libopus  libopus",
+            " V....D libx265              libx265 H.265 / HEVC (codec hevc)\n V....D av1_vaapi  AV1 (VAAPI)\n A....D libopus  libopus",
         );
         assert_eq!(c.version, "9.0.2");
         assert_eq!(c.major, Some(9));
         assert!(c.dvdvideo && c.libx265 && c.libopus);
-        assert!(!c.libx264 && !c.libsvtav1);
+        assert!(c.av1_vaapi);
+        assert!(!c.libx264 && !c.libsvtav1 && !c.hevc_vaapi);
     }
 
     #[test]
