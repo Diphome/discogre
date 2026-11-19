@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 /// Côté d'une image d'animation, en pixels.
 const CELL: usize = 48;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Anim {
     Idle,
     Affame,
@@ -116,9 +116,20 @@ impl Anim {
                 "Miam, des secteurs !",
                 "Ça a un goût de MPEG-2.",
                 "On ne parle pas la bouche pleine.",
+                "Mmmh, croustillant.",
+                "Encore une piste…",
+                "Je mâche bien, promis.",
+                "Ça se mange sans faim.",
             ],
             Anim::Course => &["Dernière bouchée !", "Le sprint final !"],
-            Anim::Encoder => &["Je digère…", "Ça mijote.", "Laisse-moi digérer."],
+            Anim::Encoder => &[
+                "Je digère…",
+                "Ça mijote.",
+                "Laisse-moi digérer.",
+                "Gargouillis…",
+                "Je compresse, je compresse.",
+                "Ça chauffe là-dedans.",
+            ],
             Anim::Verifier => &["Tout est en ordre ?", "Je vérifie la recette."],
             Anim::Porter => &["Je range ça."],
             Anim::Victoire => &["Burp. Fichier livré !", "Délicieux !", "Encore !"],
@@ -130,6 +141,51 @@ impl Anim {
         }
     }
 }
+
+/// Intermèdes possibles pendant une longue animation de fond, avec leurs
+/// répliques propres.
+fn interludes(base: Anim) -> &'static [(Anim, &'static [&'static str])] {
+    match base {
+        Anim::Manger => &[
+            (
+                Anim::Examiner,
+                &["Tiens, une rayure ?", "Voyons la suite du menu…"],
+            ),
+            (
+                Anim::Heureux,
+                &["Un régal !", "Meilleur disque de la semaine."],
+            ),
+            (
+                Anim::Chercher,
+                &["Où j'en étais ?", "Il en reste beaucoup ?"],
+            ),
+        ],
+        Anim::Encoder => &[
+            (
+                Anim::Dormir,
+                &["Petite sieste digestive…", "Zzz… ça mijote…"],
+            ),
+            (Anim::Verifier, &["Je surveille la cuisson."]),
+            (Anim::Idle, &["Patience…", "Ça prend le temps qu'il faut."]),
+        ],
+        Anim::Verifier => &[(Anim::Examiner, &["Hmm, tout a l'air bon."])],
+        Anim::Chercher => &[(Anim::Examiner, &["Ça me dit quelque chose…"])],
+        Anim::Affame => &[
+            (Anim::Marche, &["Je tourne autour du disque…"]),
+            (Anim::Examiner, &["Il a l'air bon, celui-là."]),
+        ],
+        Anim::Idle => &[
+            (Anim::Marche, &["Je me dégourdis les jambes."]),
+            (Anim::Chercher, &["Pas un disque qui traîne ?"]),
+        ],
+        _ => &[],
+    }
+}
+
+/// Changement de réplique pendant une même animation.
+const LINE_EVERY: Duration = Duration::from_secs(9);
+/// Écart entre deux intermèdes (bornes, en secondes).
+const INTERLUDE_GAP: (u64, u64) = (14, 35);
 
 /// Pixel RGB, `None` = transparent.
 type Px = Option<[u8; 3]>;
@@ -309,6 +365,7 @@ struct Playing {
     since: Instant,
     /// Numéro de passage, pour varier les répliques.
     turn: usize,
+    lines: &'static [&'static str],
 }
 
 /// État de la mascotte : animation de fond et réaction en cours.
@@ -317,6 +374,9 @@ pub struct Mascot {
     base: Playing,
     reaction: Option<(Playing, Duration)>,
     turns: usize,
+    /// Prochain intermède possible.
+    next_interlude: Instant,
+    rng: u64,
 }
 
 impl Mascot {
@@ -326,32 +386,82 @@ impl Mascot {
                 anim: Anim::Idle,
                 since: now,
                 turn: 0,
+                lines: Anim::Idle.lines(),
             },
             reaction: None,
             turns: 0,
+            next_interlude: now,
+            rng: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0x9e37_79b9, |d| d.as_nanos() as u64)
+                | 1,
         }
+        .with_gap(now)
     }
 
-    fn play(&mut self, anim: Anim, now: Instant) -> Playing {
+    /// Pseudo-aléa xorshift : juste de quoi éviter un rythme mécanique.
+    fn rand(&mut self, n: u64) -> u64 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        self.rng % n.max(1)
+    }
+
+    fn with_gap(mut self, now: Instant) -> Self {
+        self.schedule(now);
+        self
+    }
+
+    fn schedule(&mut self, now: Instant) {
+        let (lo, hi) = INTERLUDE_GAP;
+        self.next_interlude = now + Duration::from_secs(lo + self.rand(hi - lo + 1));
+    }
+
+    fn play(&mut self, anim: Anim, lines: &'static [&'static str], now: Instant) -> Playing {
         self.turns += 1;
+        let start = self.rand(lines.len() as u64) as usize;
         Playing {
             anim,
             since: now,
-            turn: self.turns,
+            turn: self.turns + start,
+            lines,
         }
     }
 
-    /// Animation de fond ; redémarre seulement si elle change.
+    /// Animation de fond ; redémarre seulement si elle change. Pendant une
+    /// longue animation, glisse de temps en temps un court intermède.
     pub fn set_base(&mut self, anim: Anim, now: Instant) {
         if self.base.anim != anim {
-            self.base = self.play(anim, now);
+            self.base = self.play(anim, anim.lines(), now);
+            self.schedule(now);
+            return;
         }
+        let busy = self
+            .reaction
+            .is_some_and(|(p, d)| now.saturating_duration_since(p.since) < d);
+        if busy || now < self.next_interlude {
+            return;
+        }
+        let pool = interludes(anim);
+        if !pool.is_empty() {
+            let (a, lines) = pool[self.rand(pool.len() as u64) as usize];
+            let (_, fps, _) = a.spec();
+            // Deux à trois tours de l'animation, au moins 2,5 s.
+            let laps = 2 + self.rand(2) as u32;
+            let dur = Duration::from_millis(
+                (frame_count(a) as u64 * 1000 * u64::from(laps) / u64::from(fps)).max(2500),
+            );
+            let p = self.play(a, lines, now);
+            self.reaction = Some((p, dur));
+        }
+        self.schedule(now);
     }
 
     /// Réaction jouée par-dessus le fond pendant `dur`.
     pub fn react(&mut self, anim: Anim, dur: Duration, now: Instant) {
-        let p = self.play(anim, now);
+        let p = self.play(anim, anim.lines(), now);
         self.reaction = Some((p, dur));
+        self.schedule(now);
     }
 
     fn current(&self, now: Instant) -> Playing {
@@ -368,8 +478,9 @@ impl Mascot {
         let n = frame_count(p.anim);
         let i = (now.saturating_duration_since(p.since).as_millis() * fps as u128 / 1000) as usize;
         let i = if looping { i % n } else { i.min(n - 1) };
-        let lines = p.anim.lines();
-        (p.anim, i, lines[p.turn % lines.len()])
+        let lap =
+            (now.saturating_duration_since(p.since).as_secs() / LINE_EVERY.as_secs()) as usize;
+        (p.anim, i, p.lines[(p.turn + lap) % p.lines.len()])
     }
 }
 
@@ -430,6 +541,28 @@ mod tests {
         assert_eq!(m.frame(t0 + Duration::from_millis(250)).1, 2);
         m.set_base(Anim::Encoder, t0 + Duration::from_millis(250));
         assert_eq!(m.frame(t0 + Duration::from_millis(250)).1, 0);
+    }
+
+    #[test]
+    fn long_base_gets_interludes_and_rotating_lines() {
+        let t0 = Instant::now();
+        let mut m = Mascot::new(t0);
+        m.set_base(Anim::Manger, t0);
+        let first = m.frame(t0).2;
+        let mut anims = std::collections::HashSet::new();
+        let mut lines = std::collections::HashSet::new();
+        for s in 0..300 {
+            let t = t0 + Duration::from_secs(s);
+            m.set_base(Anim::Manger, t);
+            let (a, _, l) = m.frame(t);
+            anims.insert(a);
+            lines.insert(l);
+        }
+        assert!(
+            anims.contains(&Anim::Manger) && anims.len() > 1,
+            "{anims:?}"
+        );
+        assert!(lines.len() > 3 && lines.contains(first), "{lines:?}");
     }
 
     #[test]
