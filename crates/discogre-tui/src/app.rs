@@ -9,6 +9,7 @@ use discogre_core::{Analysis, DiscMap, ProgressEvent, Stage};
 use discogre_detect::{DriveStatus, OpticalDrive};
 use discogre_dvd::select::MIN_DURATION_SECS;
 use discogre_metadata::AlbumMetadata;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -228,10 +229,30 @@ pub struct ProgressView {
     pub cancelling: bool,
     /// Carte des secteurs du titre (DVD) et fraction lue.
     pub disc: Option<(DiscMap, f64)>,
+    /// Rip de CD (sinon DVD) : fixe l'unité de `current`.
+    pub cd: bool,
+    pub stage_started: Instant,
+    /// Derniers relevés de `current`, pour la vitesse instantanée.
+    pub samples: VecDeque<(Instant, u64)>,
+    pub warnings: usize,
 }
 
+/// Unité de `current` / `total` pour l'étape en cours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unit {
+    /// Secondes de média (ffmpeg).
+    Seconds,
+    /// Secteurs audio de 2 352 octets.
+    CdSectors,
+    /// Éléments (pistes…).
+    Count,
+}
+
+/// Fenêtre de calcul de la vitesse instantanée.
+const RATE_WINDOW: Duration = Duration::from_secs(8);
+
 impl ProgressView {
-    fn new(title: String, stages: &[Stage]) -> Self {
+    fn new(title: String, stages: &[Stage], cd: bool) -> Self {
         Self {
             title,
             stages: stages.iter().map(|s| (*s, StageState::Pending)).collect(),
@@ -243,7 +264,34 @@ impl ProgressView {
             anchor: None,
             cancelling: false,
             disc: None,
+            cd,
+            stage_started: Instant::now(),
+            samples: VecDeque::new(),
+            warnings: 0,
         }
+    }
+
+    pub fn running_stage(&self) -> Option<(usize, Stage)> {
+        self.stages
+            .iter()
+            .position(|(_, s)| *s == StageState::Running)
+            .map(|i| (i, self.stages[i].0))
+    }
+
+    pub fn unit(&self) -> Unit {
+        match (self.cd, self.running_stage().map(|(_, s)| s)) {
+            (true, Some(Stage::Extract)) => Unit::CdSectors,
+            (false, Some(Stage::Extract | Stage::Encode)) => Unit::Seconds,
+            _ => Unit::Count,
+        }
+    }
+
+    /// Vitesse récente, en unités de `current` par seconde.
+    pub fn rate(&self) -> Option<f64> {
+        let (t0, v0) = *self.samples.front()?;
+        let (t1, v1) = *self.samples.back()?;
+        let dt = t1.duration_since(t0).as_secs_f64();
+        (dt >= 1.5 && v1 >= v0).then(|| (v1 - v0) as f64 / dt)
     }
 
     /// Secondes restantes estimées pour l'étape courante.
@@ -273,6 +321,8 @@ impl ProgressView {
                 self.total = 0;
                 self.message.clear();
                 self.anchor = None;
+                self.stage_started = Instant::now();
+                self.samples.clear();
             }
             ProgressEvent::Progress {
                 current,
@@ -282,11 +332,26 @@ impl ProgressView {
                 if total > 0 && self.anchor.is_none() {
                     self.anchor = Some((Instant::now(), current));
                 }
+                if total > 0 {
+                    let now = Instant::now();
+                    if self.samples.back().is_some_and(|(_, v)| *v > current) {
+                        self.samples.clear();
+                    }
+                    self.samples.push_back((now, current));
+                    while self.samples.len() > 2
+                        && now.duration_since(self.samples[1].0) >= RATE_WINDOW
+                    {
+                        self.samples.pop_front();
+                    }
+                }
                 self.current = current;
                 self.total = total;
                 self.message = message;
             }
-            ProgressEvent::Warning(w) => self.log.push(format!("⚠ {w}")),
+            ProgressEvent::Warning(w) => {
+                self.warnings += 1;
+                self.log.push(format!("⚠ {w}"))
+            }
             ProgressEvent::Log(l) => self.log.push(l),
             ProgressEvent::Finished { output_path } => {
                 self.log.push(format!("→ {}", output_path.display()))
@@ -829,6 +894,7 @@ impl App {
                 Stage::Verify,
                 Stage::Tag,
             ],
+            false,
         );
         let id = self.add_job(job.source.clone(), view);
         Some(Action::StartDvd(id, Box::new(job)))
@@ -867,6 +933,7 @@ impl App {
                 Stage::Encode,
                 Stage::Tag,
             ],
+            true,
         );
         let id = self.add_job(job.device.clone(), view);
         Some(Action::StartCd(id, Box::new(job)))
