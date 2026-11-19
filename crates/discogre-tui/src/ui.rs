@@ -22,35 +22,53 @@ const BUBBLE_LINES: u16 = 3;
 /// Réserve une colonne à droite pour l'ogre s'il tient (plein format, sinon
 /// demi-format), l'y dessine avec sa réplique, et renvoie la zone restante.
 fn with_mascot(f: &mut Frame, area: Rect, app: &App) -> Rect {
+    with_mascot_min(f, area, app, &[MASCOT_MIN_CONTENT])
+}
+
+/// Comme [`with_mascot`], en essayant de laisser au contenu chacune des
+/// largeurs de `min_content` dans l'ordre (la plus exigeante d'abord).
+fn with_mascot_min(f: &mut Frame, area: Rect, app: &App, min_content: &[u16]) -> Rect {
     if !app.config.general.mascot {
         return area;
     }
-    for half in [false, true] {
-        let (w, h) = crate::mascot::size(half);
-        let panel_w = w + 2;
-        if area.width < MASCOT_MIN_CONTENT + panel_w || area.height < h + BUBBLE_LINES {
-            continue;
-        }
-        let [rest, panel] =
-            Layout::horizontal([Constraint::Min(0), Constraint::Length(panel_w)]).areas(area);
-        let (anim, frame, line) = app.mascot.frame(std::time::Instant::now());
-        // Pieds en bas du panneau, bulle juste au-dessus de la tête.
-        let sprite = Rect::new(panel.x + 1, panel.bottom() - h, w, h);
-        let head = crate::mascot::render(anim, frame, half, sprite, f.buffer_mut());
-        let text = Paragraph::new(format!("« {line} »"))
-            .centered()
-            .wrap(Wrap { trim: true })
-            .style(
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::ITALIC),
+    for &min in min_content {
+        for half in [false, true] {
+            let (w, h) = crate::mascot::size(half);
+            let panel_w = w + 2;
+            if area.width < min + panel_w || area.height < h + BUBBLE_LINES {
+                continue;
+            }
+            let [rest, panel] =
+                Layout::horizontal([Constraint::Min(0), Constraint::Length(panel_w)]).areas(area);
+            draw_mascot(
+                f,
+                Rect::new(panel.x + 1, panel.bottom() - h, w, h),
+                half,
+                panel.y,
+                app,
             );
-        let n = wrapped_lines(line, w.saturating_sub(4)).min(BUBBLE_LINES);
-        let y = head.saturating_sub(n).max(panel.y);
-        f.render_widget(text, Rect::new(sprite.x, y, w, n));
-        return rest;
+            return rest;
+        }
     }
     area
+}
+
+/// Dessine l'ogre dans `sprite` (pieds en bas) et sa réplique juste au-dessus
+/// de la tête, sans monter plus haut que `top`.
+fn draw_mascot(f: &mut Frame, sprite: Rect, half: bool, top: u16, app: &App) {
+    let (anim, frame, line) = app.mascot.frame(std::time::Instant::now());
+    let head = crate::mascot::render(anim, frame, half, sprite, f.buffer_mut());
+    let text = Paragraph::new(format!("« {line} »"))
+        .centered()
+        .wrap(Wrap { trim: true })
+        .style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::ITALIC),
+        );
+    let n = wrapped_lines(line, sprite.width.saturating_sub(4)).min(BUBBLE_LINES);
+    let y = head.saturating_sub(n).max(top);
+    f.render_widget(text, Rect::new(sprite.x, y, sprite.width, n));
 }
 
 fn selected_style() -> Style {
@@ -457,46 +475,61 @@ fn draw_cd(f: &mut Frame, area: Rect, v: &CdView) {
     }
 }
 
-/// Largeur minimale du panneau de progression à côté du disque.
-const PROGRESS_MIN_WIDTH: u16 = 40;
+/// Hauteur maximale du disque (lignes) : il reste un repère, pas le sujet.
+const DISC_MAX_ROWS: u16 = 11;
+/// Largeur minimale du panneau « En direct ».
+const LIVE_MIN_WIDTH: u16 = 38;
+/// Hauteur de la jauge principale (cadre compris).
+const GAUGE_HEIGHT: u16 = 3;
+/// Octets d'un secteur DVD / d'un secteur audio CD.
+const DVD_SECTOR: u64 = 2048;
+const CD_SECTOR: u64 = 2352;
+/// Secteurs audio lus par seconde à 1× (CD).
+const CD_1X: f64 = 75.0;
+
+/// Disque à dessiner : hauteur, couches, largeur du cadre.
+fn disc_layout(p: &ProgressView) -> Option<(u16, usize, u16)> {
+    let (map, _) = p.disc.as_ref()?;
+    let width = 2 * DISC_MAX_ROWS * crate::disc::CHAR_ASPECT + 2;
+    let (h, n) = crate::disc::fit(map, width, DISC_MAX_ROWS + 2)?;
+    let w = h * crate::disc::CHAR_ASPECT * n as u16 + if n == 2 { 2 } else { 0 };
+    Some((h, n, w.max(44) + 4))
+}
 
 fn draw_progress(f: &mut Frame, area: Rect, app: &App, p: &ProgressView) {
-    let area = match &p.disc {
-        Some((map, read)) => {
-            let avail = area.width.saturating_sub(PROGRESS_MIN_WIDTH + 2);
-            match crate::disc::fit(map, avail, area.height.saturating_sub(2)) {
-                Some((h, n)) => {
-                    let w = h * crate::disc::CHAR_ASPECT * n as u16 + if n == 2 { 2 } else { 0 };
-                    let [disc, rest] =
-                        Layout::horizontal([Constraint::Length(w.max(44) + 4), Constraint::Min(0)])
-                            .areas(area);
-                    let title = match map.progress(*read).current {
-                        Some(s) => format!(
-                            "Disque — secteur {} / {}",
-                            group(s),
-                            group(map.total_sectors)
-                        ),
-                        None if *read >= 1.0 => "Disque — lecture terminée".into(),
-                        None => "Disque".into(),
-                    };
-                    let b = block(&title, false);
-                    let inner = b.inner(disc).inner(ratatui::layout::Margin::new(1, 0));
-                    f.render_widget(b, disc);
-                    crate::disc::render(map, *read, inner, f.buffer_mut(), ACCENT);
-                    rest
-                }
-                None => area,
-            }
-        }
-        None => area,
-    };
-    let area = with_mascot(f, area, app);
-    let [stages, gauge, log] = Layout::vertical([
-        Constraint::Length(p.stages.len() as u16 + 2),
-        Constraint::Length(3),
+    // L'ogre d'abord : il reste visible pendant tout le rip ; le disque cède
+    // sa place si la largeur manque.
+    let disc = disc_layout(p);
+    let with_disc = disc.map_or(0, |(_, _, w)| w) + LIVE_MIN_WIDTH;
+    let area = with_mascot_min(f, area, app, &[with_disc, MASCOT_MIN_CONTENT]);
+    let disc = disc.filter(|(_, _, w)| area.width >= w + LIVE_MIN_WIDTH);
+
+    let stages_h = p.stages.len() as u16 + 2;
+    let live = live_lines(p);
+    let top_h = (live.len() as u16 + 2)
+        .max(disc.map_or(0, |(h, _, _)| h + 4))
+        .max(stages_h);
+    let [top, log, gauge] = Layout::vertical([
+        Constraint::Length(top_h),
         Constraint::Min(3),
+        Constraint::Length(GAUGE_HEIGHT),
     ])
     .areas(area);
+
+    // Haut : étapes | en direct | disque.
+    let stages_w = p
+        .stages
+        .iter()
+        .map(|(s, _)| s.to_string().chars().count() as u16 + 6)
+        .max()
+        .unwrap_or(0)
+        .max(16);
+    let [stages, live_area, disc_area] = Layout::horizontal([
+        Constraint::Length(stages_w),
+        Constraint::Min(0),
+        Constraint::Length(disc.map_or(0, |(_, _, w)| w)),
+    ])
+    .areas(top);
     let lines: Vec<Line> = p
         .stages
         .iter()
@@ -506,11 +539,32 @@ fn draw_progress(f: &mut Frame, area: Rect, app: &App, p: &ProgressView) {
             StageState::Pending => Line::from(format!("   {s}")).dim(),
         })
         .collect();
-    let elapsed = format_duration(p.started.elapsed().as_secs_f64());
+    f.render_widget(Paragraph::new(lines).block(block("Étapes", false)), stages);
     f.render_widget(
-        Paragraph::new(lines).block(block(&format!("{} — {elapsed}", p.title), false)),
-        stages,
+        Paragraph::new(live).block(block(&p.title, false)),
+        live_area,
     );
+    if let (Some((h, _, _)), Some((map, read))) = (disc, &p.disc) {
+        let b = block("Disque", false);
+        let inner = b.inner(disc_area).inner(ratatui::layout::Margin::new(1, 0));
+        let used = (h + 2).min(inner.height);
+        let inner = Rect {
+            y: inner.y + (inner.height - used) / 2,
+            height: used,
+            ..inner
+        };
+        f.render_widget(b, disc_area);
+        crate::disc::render(map, *read, inner, f.buffer_mut(), ACCENT);
+    }
+
+    let height = log.height.saturating_sub(2) as usize;
+    let start = p.log.len().saturating_sub(height);
+    let items: Vec<ListItem> = p.log[start..]
+        .iter()
+        .map(|l| ListItem::new(l.as_str()))
+        .collect();
+    f.render_widget(List::new(items).block(block("Journal", false)), log);
+
     let ratio = if p.total > 0 {
         (p.current as f64 / p.total as f64).clamp(0.0, 1.0)
     } else {
@@ -523,25 +577,144 @@ fn draw_progress(f: &mut Frame, area: Rect, app: &App, p: &ProgressView) {
     let label = if p.cancelling {
         "annulation…".to_string()
     } else if p.total > 0 {
-        format!("{:.0} % {}{eta}", ratio * 100.0, p.message)
+        format!("{:.0} %  {}{eta}", ratio * 100.0, p.message)
     } else {
         p.message.clone()
     };
+    let stage = p
+        .running_stage()
+        .map(|(_, s)| s.to_string())
+        .unwrap_or_else(|| "Progression".into());
     f.render_widget(
         Gauge::default()
             .ratio(ratio)
-            .label(label)
-            .gauge_style(Style::default().fg(ACCENT))
-            .block(block("Progression", true)),
+            .label(Span::styled(label, Style::default().bold()))
+            .gauge_style(Style::default().fg(ACCENT).bg(Color::DarkGray))
+            .block(
+                block(&stage, true)
+                    .title_style(Style::default().fg(ACCENT).bold())
+                    .border_type(ratatui::widgets::BorderType::Thick),
+            ),
         gauge,
     );
-    let height = log.height.saturating_sub(2) as usize;
-    let start = p.log.len().saturating_sub(height);
-    let items: Vec<ListItem> = p.log[start..]
-        .iter()
-        .map(|l| ListItem::new(l.as_str()))
-        .collect();
-    f.render_widget(List::new(items).block(block("Journal", false)), log);
+}
+
+/// Informations en direct sur le rip : position, vitesse, durées, disque.
+fn live_lines(p: &ProgressView) -> Vec<Line<'static>> {
+    let row = |k: &str, v: String| {
+        Line::from(vec![
+            Span::styled(format!(" {k:<14}"), Style::default().dim()),
+            Span::raw(v),
+        ])
+    };
+    let mut out = Vec::new();
+    let n = p.stages.len();
+    match p.running_stage() {
+        Some((i, s)) => out.push(row("Étape", format!("{s} ({}/{n})", i + 1))),
+        None => out.push(row("Étape", "démarrage".into())),
+    }
+    out.push(row(
+        "Temps",
+        format!(
+            "{} pour l'étape · {} au total",
+            format_duration(p.stage_started.elapsed().as_secs_f64()),
+            format_duration(p.started.elapsed().as_secs_f64())
+        ),
+    ));
+    let unit = p.unit();
+    if p.total > 0 {
+        let pos = match unit {
+            crate::app::Unit::Seconds => format!(
+                "{} / {}",
+                format_duration(p.current as f64),
+                format_duration(p.total as f64)
+            ),
+            crate::app::Unit::CdSectors => {
+                format!("{} / {} secteurs", group(p.current), group(p.total))
+            }
+            crate::app::Unit::Count => format!("{} / {}", p.current, p.total),
+        };
+        out.push(row(
+            "Position",
+            format!(
+                "{pos}  ({:.1} %)",
+                p.current as f64 * 100.0 / p.total as f64
+            ),
+        ));
+    }
+    let speed = p.rate().map(|r| match unit {
+        crate::app::Unit::Seconds => format!("×{r:.2} temps réel"),
+        crate::app::Unit::CdSectors => {
+            format!("×{:.1}  ({}/s)", r / CD_1X, bytes(r * CD_SECTOR as f64))
+        }
+        crate::app::Unit::Count => format!("{:.1} / min", r * 60.0),
+    });
+    out.push(row("Vitesse", speed.unwrap_or_else(|| "—".into())));
+    if let Some(s) = p.eta_secs() {
+        out.push(row("Reste", format_duration(s as f64)));
+    }
+    if !p.message.is_empty() {
+        out.push(row("Détail", p.message.clone()));
+    }
+    if let Some((map, read)) = &p.disc {
+        let prog = map.progress(*read);
+        let total: u64 = map.extents.iter().map(|e| e.last - e.first + 1).sum();
+        let done: u64 = prog.done.iter().map(|(a, b)| b - a + 1).sum();
+        out.push(row(
+            "Données lues",
+            format!(
+                "{} / {}",
+                bytes((done * DVD_SECTOR) as f64),
+                bytes((total * DVD_SECTOR) as f64)
+            ),
+        ));
+        if let Some(c) = prog.current {
+            let cell = map
+                .extents
+                .iter()
+                .position(|e| c >= e.first && c <= e.last)
+                .map(|i| format!("  ·  cellule {}/{}", i + 1, map.extents.len()))
+                .unwrap_or_default();
+            let layer = if map.layers() == 2 {
+                format!("  ·  couche {}", map.layer_of(c))
+            } else {
+                String::new()
+            };
+            out.push(row(
+                "Secteur",
+                format!("{} / {}", group(c), group(map.total_sectors)),
+            ));
+            let place = format!("{layer}{cell}");
+            if !place.is_empty() {
+                out.push(row("Emplacement", place.trim_start_matches("  ·  ").into()));
+            }
+        } else if *read >= 1.0 {
+            out.push(row("Secteur", "lecture terminée".into()));
+        }
+    }
+    let warn = if p.warnings == 0 {
+        row("Alertes", "aucune".into())
+    } else {
+        row("Alertes", format!("{} (voir le journal)", p.warnings)).fg(Color::Yellow)
+    };
+    out.push(warn);
+    out
+}
+
+/// Taille lisible, en unités décimales.
+fn bytes(n: f64) -> String {
+    const U: [&str; 4] = ["o", "ko", "Mo", "Go"];
+    let mut n = n;
+    let mut i = 0;
+    while n >= 1000.0 && i < U.len() - 1 {
+        n /= 1000.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{n:.0} {}", U[i])
+    } else {
+        format!("{n:.1} {}", U[i])
+    }
 }
 
 /// `1234567` → `1 234 567`.
@@ -647,7 +820,7 @@ mod tests {
         ));
         let s = render(&a);
         assert!(
-            s.contains("50 % piste 2")
+            s.contains("50 %  piste 2")
                 && s.contains("▶ Extraction")
                 && s.contains("secteur illisible"),
             "{s}"
@@ -669,11 +842,11 @@ mod tests {
         a.on_msg(Msg::Event(1, ProgressEvent::DiscRead(0.4)));
         let s = render(&a);
         assert!(
-            s.contains("Disque — secteur 800") && s.contains("█") && s.contains("en lecture"),
+            s.contains("Secteur") && s.contains("800") && s.contains("Données lues"),
             "{s}"
         );
         assert!(
-            s.contains("50 % piste 2"),
+            s.contains("50 %  piste 2"),
             "progression toujours visible : {s}"
         );
 
@@ -701,6 +874,49 @@ mod tests {
         let s = render(&a);
         assert!(
             s.contains("Rip terminé") && s.contains("/rips/Album"),
+            "{s}"
+        );
+    }
+
+    /// Grand terminal, DVD double couche : le disque laisse la place à l'ogre.
+    #[test]
+    fn progress_with_disc_keeps_room_for_mascot() {
+        let mut a = app();
+        a.on_key(key(KeyCode::Enter));
+        a.on_msg(Msg::Analysis(Ok(Analysis::Cd(cd_analysis()))));
+        a.on_key(key(KeyCode::Enter));
+        a.on_msg(Msg::Event(1, ProgressEvent::StageChanged(Stage::Extract)));
+        a.on_msg(Msg::Event(
+            1,
+            ProgressEvent::DiscMap(discogre_core::DiscMap {
+                total_sectors: 3_876_384,
+                layer_break: Some(2_000_000),
+                opposite_track_path: true,
+                extents: vec![discogre_dvd::Extent {
+                    first: 0,
+                    last: 3_800_000,
+                    duration_secs: 100.0,
+                }],
+            }),
+        ));
+        a.on_msg(Msg::Event(1, ProgressEvent::DiscRead(0.4)));
+        let mut t = Terminal::new(TestBackend::new(160, 40)).unwrap();
+        t.draw(|f| draw(f, &a)).unwrap();
+        let buf = t.backend().buffer().clone();
+        let s: String = (0..buf.area.height)
+            .map(|y| {
+                (0..buf.area.width)
+                    .map(|x| buf[(x, y)].symbol())
+                    .collect::<String>()
+                    + "\n"
+            })
+            .collect();
+        assert!(
+            s.contains("couche 1") && s.contains("▀") && s.contains("« "),
+            "{s}"
+        );
+        assert!(
+            s.contains("┏ Extraction") && s.contains("Emplacement"),
             "{s}"
         );
     }
