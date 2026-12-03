@@ -9,6 +9,7 @@ command line or a text interface: insert a disc, run `discogre rip`, get a
 clean, named and tagged file.
 
 [![CI](https://github.com/lionrayonnant/discogre/actions/workflows/ci.yml/badge.svg)](https://github.com/lionrayonnant/discogre/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/lionrayonnant/discogre)](https://github.com/lionrayonnant/discogre/releases)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 - **DVD** → H.265 MKV of the main title (auto-detected, even on DVDs with
@@ -59,23 +60,33 @@ when forgotten (`dormir`). Disable with `general.mascot = false`.
 
 `discogre doctor` checks everything and tells you what's missing.
 
-### Arch Linux (AUR)
+### Prebuilt binaries (recommended)
+
+On every `v*` tag, a Linux x86_64 binary (tarball + SHA-256 checksum) is
+published on the [Releases](https://github.com/lionrayonnant/discogre/releases)
+page:
 
 ```sh
-yay -S discogre        # or paru -S discogre
+version=0.1.0
+curl -LO "https://github.com/lionrayonnant/discogre/releases/download/v${version}/discogre-${version}-linux-x86_64.tar.gz"
+curl -LO "https://github.com/lionrayonnant/discogre/releases/download/v${version}/discogre-${version}-linux-x86_64.tar.gz.sha256"
+sha256sum -c "discogre-${version}-linux-x86_64.tar.gz.sha256"
+tar -xzf "discogre-${version}-linux-x86_64.tar.gz"
+sudo install -m755 "discogre-${version}-linux-x86_64/discogre" /usr/local/bin/
 ```
 
-The package is maintained in this repo: [packaging/arch/PKGBUILD](packaging/arch/PKGBUILD).
+### Arch Linux
 
-### Prebuilt binaries
-
-On every `v*` tag, the [release](.github/workflows/release.yml) workflow
-publishes a Linux x86_64 binary (tarball + SHA-256 checksum) on the
-[Releases](https://github.com/lionrayonnant/discogre/releases) page.
+An AUR package (`discogre`) will be submitted as soon as AUR registrations
+reopen (they are temporarily suspended). Until then, use the prebuilt
+binaries above. The PKGBUILD is maintained in this repo:
+[packaging/arch/PKGBUILD](packaging/arch/PKGBUILD).
 
 ### Build from source
 
 ```sh
+cargo install --git https://github.com/lionrayonnant/discogre
+# or from a clone of the repo:
 cargo install --path crates/discogre-cli
 ```
 
