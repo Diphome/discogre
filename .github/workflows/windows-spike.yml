@@ -20,10 +20,13 @@ jobs:
             mingw-w64-ucrt-x86_64-pkgconf
       - name: Versions et démuxeur
         run: |
-          set -euo pipefail
-          ffmpeg -hide_banner -version | head -1
-          ffmpeg -hide_banner -demuxers | grep -q dvdvideo
-          cd-paranoia --version 2>&1 | head -1
+          set -eu
+          # Pas de pipefail : `head`/`grep -q` ferment le tube et ffmpeg meurt de SIGPIPE.
+          ffmpeg -hide_banner -version > version.txt; head -1 version.txt
+          grep -o -- '--enable-libdvd[a-z]*' version.txt || echo "aucun --enable-libdvd*"
+          ffmpeg -hide_banner -demuxers > demuxers.txt
+          grep dvdvideo demuxers.txt || { echo "dvdvideo ABSENT"; exit 1; }
+          cd-paranoia --version 2>&1 | head -1 || true
           pkg-config --modversion dvdread
           rustc --version
           ls /ucrt64/bin/libdvdcss*.dll
