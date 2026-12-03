@@ -1,7 +1,7 @@
 name: Windows spike
 on:
   push:
-    branches: ['lionrayonnant/tuna']
+    branches: ['lionrayonnant/feat-windows-support']
 jobs:
   spike:
     runs-on: windows-2025
