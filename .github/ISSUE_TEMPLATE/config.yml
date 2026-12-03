@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "💬 Discussion générale / General discussion"
+    url: "https://github.com/lionrayonnant/discogre/discussions"
+    about: "Questions, idées, recettes sur disques réels / Questions, ideas, real-disc testing"
+  - name: "📖 Documentation (README FR/EN)"
+    url: "https://github.com/lionrayonnant/discogre#readme"
+    about: "Read the docs first / Consultez la documentation d'abord"

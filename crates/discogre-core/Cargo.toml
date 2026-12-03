@@ -17,6 +17,8 @@ discogre-verify = { workspace = true }
 discogre-config = { workspace = true }
 nix = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

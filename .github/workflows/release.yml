@@ -22,13 +22,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build release
         run: cargo build --release --locked --package discogre
-      - name: Empaqueter le binaire
+      - name: Vérifier la version embarquée
+        run: |
+          ./target/release/discogre --version
+      - name: Empaqueter le binaire + docs
         run: |
           version="${GITHUB_REF_NAME#v}"
           name="discogre-${version}-linux-x86_64"
           mkdir -p "dist/${name}"
           install -m755 target/release/discogre "dist/${name}/discogre"
-          install -m644 README.md LICENSE "dist/${name}/"
+          install -m644 README.md README.en.md CHANGELOG.md LICENSE "dist/${name}/"
           tar -czf "${name}.tar.gz" -C dist "${name}"
           sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256"
       - uses: actions/upload-artifact@v4
@@ -49,7 +52,22 @@ jobs:
         with:
           name: release-assets
           path: assets
+      - name: Extraire la section du CHANGELOG
+        id: changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Section "## [version]" jusqu'à la prochaine section "## [" ou fin de fichier
+          awk -v ver="## [${version}]" '
+            $0 ~ ver { found=1; print; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "(section v${version} absente de CHANGELOG.md — notes auto)" > release-notes.md
+          fi
+          echo "body_path=release-notes.md" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
           files: assets/*
+          body_path: ${{ steps.changelog.outputs.body_path }}
           generate_release_notes: true

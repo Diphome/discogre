@@ -9,6 +9,7 @@ pub mod dvd;
 mod error;
 pub mod lang;
 pub mod naming;
+pub mod notify;
 mod pipeline;
 mod slots;
 pub mod space;

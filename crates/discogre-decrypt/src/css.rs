@@ -1,11 +1,11 @@
 use crate::DecryptError;
 
-pub struct CssDecryptor {
-    // TODO: dvdcss handle via FFI
-}
+pub struct CssDecryptor;
 
 impl CssDecryptor {
     pub fn open(_device: &std::path::Path) -> Result<Self, DecryptError> {
-        todo!("Phase 2 : bindings libdvdcss")
+        Err(DecryptError::CssFailed(
+            "bindings libdvdcss non encore implémentés — le déchiffrement CSS est assuré par libdvdread/libdvdnav".into(),
+        ))
     }
 }

@@ -49,7 +49,9 @@ pub struct BdSubtitleStream {
 
 impl BlurayDisc {
     pub fn open(_device: &Path) -> Result<Self, BlurayError> {
-        todo!("Phase 3 : parsing via libbluray")
+        Err(BlurayError::Open(
+            "support Blu-ray non encore implémenté (prévu après la V1)".into(),
+        ))
     }
 
     pub fn main_playlist(&self) -> Option<&Playlist> {

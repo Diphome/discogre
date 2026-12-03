@@ -83,6 +83,12 @@ pub fn run(config: &Config, args: RipArgs) -> anyhow::Result<()> {
                 out.display(),
                 size as f64 / 1e9
             );
+            discogre_core::notify::notify_rip_finished(
+                &config.notifications,
+                &format!("DVD ripé : {}", out.display()),
+                &out,
+                true,
+            );
         }
         Analysis::Cd(a) => {
             if args.title.is_some() {
@@ -118,6 +124,12 @@ pub fn run(config: &Config, args: RipArgs) -> anyhow::Result<()> {
                 format_duration(started.elapsed().as_secs_f64()),
                 dir.display(),
                 dir.join("rip.log").display()
+            );
+            discogre_core::notify::notify_rip_finished(
+                &config.notifications,
+                &format!("CD ripé : {}", dir.display()),
+                &dir,
+                true,
             );
         }
     }

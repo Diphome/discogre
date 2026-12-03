@@ -2,6 +2,7 @@ mod doctor;
 mod info;
 mod progress;
 mod rip;
+mod watch;
 
 use clap::{Parser, Subcommand};
 use discogre_config::Config;
@@ -85,6 +86,12 @@ enum Commands {
     Doctor,
     /// Lancer l'interface TUI interactive
     Tui,
+    /// Surveiller le lecteur et ripper automatiquement chaque disque inséré
+    Watch {
+        /// Intervalle de scrutation en secondes (défaut : 5)
+        #[arg(long, default_value_t = 5)]
+        poll: u64,
+    },
     /// Lister les lecteurs optiques
     Drives,
 }
@@ -228,6 +235,10 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                     "discogre a été compilé sans support TUI. Recompilez avec --features tui"
                 );
             }
+        }
+        Some(Commands::Watch { poll }) => {
+            let config = config.resolve(cli.profile.as_deref(), cli.output.as_deref())?;
+            watch::run(&config, &device, poll)?;
         }
         None => {
             println!("discogre — Dévore vos disques\n");

@@ -193,10 +193,7 @@ impl Config {
             v.push("cd.ctdb (CTDB non supporté en V1)");
         }
         if self.general.auto_rip {
-            v.push("general.auto_rip (rip automatique non supporté en V1)");
-        }
-        if !self.notifications.webhook_url.is_empty() {
-            v.push("notifications.webhook_url (non supporté en V1)");
+            v.push("general.auto_rip (utilisez « discogre watch » à la place)");
         }
         if self.dvd.subtitle_mode == SubtitleMode::Ocr {
             v.push("dvd.subtitle_mode = \"ocr\" (traité comme \"passthrough\" en V1)");

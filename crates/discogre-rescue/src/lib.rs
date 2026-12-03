@@ -1,24 +1,25 @@
 use std::path::{Path, PathBuf};
 
-#[expect(dead_code, reason = "utilisé par run (Phase 4)")]
+/// Session de récupération ddrescue (prévu après la V1).
+#[derive(Debug)]
+#[allow(dead_code)]
 pub struct RescueSession {
     device: PathBuf,
     output: PathBuf,
-    log_file: PathBuf,
 }
 
 impl RescueSession {
     pub fn new(device: &Path, output: &Path) -> Self {
-        let log_file = output.with_extension("log");
         Self {
             device: device.to_path_buf(),
             output: output.to_path_buf(),
-            log_file,
         }
     }
 
-    pub fn run(&self, _progress: &dyn Fn(RescueProgress)) -> Result<PathBuf, RescueError> {
-        todo!("Phase 4 : invocation ddrescue en sous-processus")
+    pub fn run(&self) -> Result<PathBuf, RescueError> {
+        Err(RescueError::Failed(
+            "ddrescue non encore intégré (prévu après la V1)".into(),
+        ))
     }
 }
 

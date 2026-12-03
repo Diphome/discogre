@@ -4,6 +4,11 @@
 commande ou en interface texte : insérez un disque, lancez `discogre rip`,
 récupérez un fichier propre, nommé et tagué.
 
+[![CI](https://github.com/lionrayonnant/discogre/actions/workflows/ci.yml/badge.svg)](https://github.com/lionrayonnant/discogre/actions/workflows/ci.yml)
+[![Licence : GPL-3.0-or-later](https://img.shields.io/badge/Licence-GPL--3.0--or--later-blue.svg)](LICENSE)
+
+> 🇬🇧 [English version](README.en.md)
+
 - **DVD** → MKV H.265 du film (titre principal détecté, même sur les DVD à
   playlists piégées), toutes les pistes audio et sous-titres, chapitres,
   désentrelacement automatique.
@@ -62,6 +67,7 @@ discogre                 # lecteurs détectés
 discogre info            # contenu du disque (titres DVD, pistes CD)
 discogre rip             # rip complet avec les réglages par défaut
 discogre tui             # interface interactive
+discogre watch           # rip automatique de chaque disque inséré
 ```
 
 Options utiles :
@@ -74,6 +80,7 @@ discogre rip --profile gpu        # AV1 encodé sur le GPU (VAAPI), ~10× plus r
 discogre rip --profile archive    # DVD : copie sans ré-encodage (MPEG-2 d'origine)
 discogre rip --output ~/Films --no-eject
 discogre --device film.iso info   # une image ISO ou un dossier VIDEO_TS
+discogre watch --poll 10          # scrutation toutes les 10 s (défaut 5 s)
 discogre -v rip                   # détails (choix du titre, désentrelacement…)
 ```
 
@@ -136,6 +143,10 @@ naming = "{artist}/{album}/{track:02} - {title}"
 [metadata]
 tmdb_api_key = ""     # facultatif : nom et année du film, poster
 
+[notifications]
+desktop = true        # notification bureau (notify-send) à la fin d'un rip
+webhook_url = ""      # POST JSON à la fin d'un rip, ex. https://…/hook
+
 [profiles.ma-qualite]
 codec = "av1"
 crf = 28
@@ -170,5 +181,7 @@ cargo test --workspace
 ```
 
 Architecture et choix techniques : [docs/specs/2026-11-17-v1-design.md](docs/specs/2026-11-17-v1-design.md).
+
+Contribuer : [CONTRIBUTING.md](CONTRIBUTING.md) · Code de conduite : [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · Historique : [CHANGELOG.md](CHANGELOG.md)
 
 Licence : GPL-3.0-or-later.

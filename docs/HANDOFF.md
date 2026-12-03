@@ -1,6 +1,6 @@
 # Handoff — discogre V1
 
-Date : 2026-11-17. Dépôt : https://github.com/lionrayonnant/discogre (privé).
+Date : 2026-12-03. Dépôt : https://github.com/lionrayonnant/discogre (public).
 
 ## État
 
@@ -59,15 +59,33 @@ lecteur PIONEER DVR-111D :
   durées le plus fourni (≥ 5, ≥ 20 min) avec réutilisation de cellules ;
   départage : sauts arrière, puis volume lu, puis unicité.
 
+## Préparation release publique (2026-12-03)
+
+- README bilingue : `README.md` (FR) + `README.en.md` (EN), sélecteurs de
+  langue croisés, badges CI/licence.
+- `CHANGELOG.md` (Keep a Changelog, FR) avec section `[Non publié]` et `[0.1.0]`.
+- Fichiers communauté : `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor
+  Covenant 2.1 FR), templates d'issues (bug, feature) + `config.yml` +
+  template de PR.
+- Workflow `release.yml` : tarball embarque `README.md`, `README.en.md`,
+  `CHANGELOG.md`, `LICENSE` ; release notes extraites de la section du
+  CHANGELOG correspondant au tag.
+- PKGBUILD : installe aussi `README.en.md` et `CHANGELOG.md`.
+- `Cargo.toml` du CLI : description bilingue, `repository`, `homepage`,
+  `keywords`, `categories`.
+
 ## Points d'attention
 
 - AccurateRip exige `cd.read_offset` ; sans lui, avertissement et offset 0.
 - Les durées IFO sont indicatives : un remux < 95 % de la durée IFO produit
   un avertissement, pas une erreur.
 - En TUI, stderr est redirigé vers `<temp_dir>/tui.log`.
-- `tests/integration/mod.rs` (racine) est orphelin, à remplacer par #28.
-- Les lints cargo `unused_dependencies` sont désactivés au niveau workspace
-  (squelette Blu-ray/ddrescue/API) : à réactiver une fois ces crates traitées.
+- `tests/integration/mod.rs` (racine) supprimé (orphelin) — à remplacer par #28.
+- Lints cargo réactivés : plus de `unused_dependencies` en `allow`.
+- `todo!()` remplacés par des `Err` propres dans les crates hors V1
+  (bluray, rescue, decrypt).
+- Nouvelles commandes/features : `discogre watch` (auto-rip par polling),
+  notifications desktop (notify-send) et webhook (POST JSON) en fin de rip.
 
 ## Commandes
 
@@ -77,4 +95,5 @@ cargo test --workspace
 cargo run -p discogre -- doctor
 cargo run -p discogre -- info
 cargo run -p discogre -- tui
+cargo run -p discogre -- watch --poll 10
 ```
