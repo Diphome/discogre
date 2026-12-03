@@ -1,5 +1,9 @@
 # discogre
 
+<p align="center">
+  <img src="assets/mascotte/apercus/victoire.gif" alt="The ogre, discogre's mascot, jumping for joy" width="128">
+</p>
+
 **Devours your discs.** Rips video DVDs and audio CDs on Linux, from the
 command line or a text interface: insert a disc, run `discogre rip`, get a
 clean, named and tagged file.
@@ -14,6 +18,30 @@ clean, named and tagged file.
   AccurateRip verification and rip log.
 
 > 🇫🇷 [Version française](README.md)
+
+## The ogre, project mascot
+
+<p align="center">
+  <img src="assets/mascotte/apercus/idle.gif" alt="idle" width="96">
+  <img src="assets/mascotte/apercus/manger.gif" alt="eating (extraction)" width="96">
+  <img src="assets/mascotte/apercus/encoder.gif" alt="encoding" width="96">
+  <img src="assets/mascotte/apercus/victoire.gif" alt="victory" width="96">
+</p>
+
+The ogre reacts to every rip stage in the TUI: it demands the disc
+(`affame`), crunches it during extraction (`manger`), digests it during
+encoding (`encoder`), jumps for joy at the end (`victoire`), falls asleep
+when forgotten (`dormir`). Disable with `general.mascot = false`.
+
+<p align="center">
+  <img src="assets/mascotte/apercus/affame.gif" alt="starving" width="80">
+  <img src="assets/mascotte/apercus/course.gif" alt="running" width="80">
+  <img src="assets/mascotte/apercus/dormir.gif" alt="sleeping" width="80">
+  <img src="assets/mascotte/apercus/erreur.gif" alt="error" width="80">
+  <img src="assets/mascotte/apercus/colere.gif" alt="angry" width="80">
+  <img src="assets/mascotte/apercus/surpris.gif" alt="surprised" width="80">
+</p>
+
 
 ## Installation
 

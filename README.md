@@ -1,5 +1,9 @@
 # discogre
 
+<p align="center">
+  <img src="assets/mascotte/apercus/victoire.gif" alt="L'ogre, mascotte de discogre, saute de joie" width="128">
+</p>
+
 **Dévore vos disques.** Rip de DVD vidéo et de CD audio sous Linux, en ligne de
 commande ou en interface texte : insérez un disque, lancez `discogre rip`,
 récupérez un fichier propre, nommé et tagué.
@@ -14,6 +18,30 @@ récupérez un fichier propre, nommé et tagué.
   désentrelacement automatique.
 - **CD audio** → un FLAC par piste, tags MusicBrainz, pochette, cue sheet,
   vérification AccurateRip et journal de rip.
+
+## L'ogre, mascotte du projet
+
+<p align="center">
+  <img src="assets/mascotte/apercus/idle.gif" alt="idle" width="96">
+  <img src="assets/mascotte/apercus/manger.gif" alt="manger (extraction)" width="96">
+  <img src="assets/mascotte/apercus/encoder.gif" alt="encoder (encodage)" width="96">
+  <img src="assets/mascotte/apercus/victoire.gif" alt="victoire" width="96">
+</p>
+
+L'ogre réagit à chaque étape du rip dans la TUI : il réclame le disque
+(`affame`), le croque pendant l'extraction (`manger`), le digère pendant
+l'encodage (`encoder`), saute de joie à la fin (`victoire`), s'endort quand
+on l'oublie (`dormir`). Désactivable via `general.mascot = false`.
+
+<p align="center">
+  <img src="assets/mascotte/apercus/affame.gif" alt="affamé" width="80">
+  <img src="assets/mascotte/apercus/course.gif" alt="course" width="80">
+  <img src="assets/mascotte/apercus/dormir.gif" alt="dort" width="80">
+  <img src="assets/mascotte/apercus/erreur.gif" alt="erreur" width="80">
+  <img src="assets/mascotte/apercus/colere.gif" alt="colère" width="80">
+  <img src="assets/mascotte/apercus/surpris.gif" alt="surpris" width="80">
+</p>
+
 
 ## Installation
 
