@@ -3,7 +3,6 @@
 use crate::{CdError, Track};
 use discogre_process::{CancelToken, ProcessError, Stream};
 use std::path::Path;
-use std::process::Command;
 
 /// Mots de 16 bits par secteur audio (2352 octets).
 const WORDS_PER_SECTOR: u64 = 1176;
@@ -78,7 +77,7 @@ pub fn extract_track(
     cancel: &CancelToken,
     mut on_progress: impl FnMut(u64, u64),
 ) -> Result<ExtractReport, CdError> {
-    let mut cmd = Command::new("cd-paranoia");
+    let mut cmd = discogre_process::command("cd-paranoia");
     cmd.args(args(device, read_offset, mode, track.number, output));
     let total = u64::from(track.sector_count());
     let start = u64::from(track.start_lba);
