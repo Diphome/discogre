@@ -1,0 +1,21 @@
+pkgbase = discogre
+	pkgdesc = Dévore vos disques — rip de DVD vidéo et de CD audio (CLI et TUI)
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/lionrayonnant/discogre
+	arch = x86_64
+	arch = aarch64
+	license = GPL-3.0-or-later
+	makedepends = cargo
+	makedepends = libdvdread
+	makedepends = pkgconf
+	depends = ffmpeg
+	depends = flac
+	depends = gcc-libs
+	depends = libcdio-paranoia
+	depends = libdvdread
+	optdepends = libdvdcss: lecture des DVD chiffrés (CSS)
+	source = git+https://github.com/lionrayonnant/discogre.git#tag=v0.1.0
+	sha256sums = SKIP
+
+pkgname = discogre

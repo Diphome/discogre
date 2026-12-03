@@ -26,7 +26,21 @@ récupérez un fichier propre, nommé et tagué.
 
 `discogre doctor` vérifie tout et indique ce qui manque.
 
-### Compilation
+### Arch Linux (AUR)
+
+```sh
+yay -S discogre        # ou paru -S discogre
+```
+
+Le paquet est maintenu dans ce dépôt : [packaging/arch/PKGBUILD](packaging/arch/PKGBUILD).
+
+### Binaires précompilés
+
+À chaque tag `v*`, le workflow [release](.github/workflows/release.yml) publie
+un binaire Linux x86_64 (tarball + somme SHA-256) sur la page
+[Releases](https://github.com/lionrayonnant/discogre/releases) du dépôt.
+
+### Compilation depuis les sources
 
 ```sh
 cargo install --path crates/discogre-cli

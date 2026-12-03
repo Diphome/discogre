@@ -10,7 +10,7 @@ Date : 2026-11-17. Dépôt : https://github.com/lionrayonnant/discogre (privé).
 | v0.2 DVD | fait, testé sur un vrai DVD | #35 (`feat/v1`, empilée sur #34) |
 | v0.3 CD audio | fait, testé sur image CUE/BIN, **pas sur un vrai CD** | #35 |
 | v0.4 TUI | fait, tests de rendu, **pas de recette manuelle** | #35 |
-| v1.0 Stabilisation | README fait (#29) ; #28 et #30 restent | — |
+| v1.0 Stabilisation | README fait (#29), empaquetage fait (#30) ; #28 reste | — |
 
 Ordre de fusion : #34 (fusion avec commit de merge, pas squash, pour garder
 `feat/v1` propre), puis #35 vers `main`.
@@ -23,7 +23,10 @@ Ordre de fusion : #34 (fusion avec commit de merge, pas squash, pour garder
 - **#27** recette TUI (DVD et CD).
 - **#28** test d'intégration DVD sur ISO générée : nécessite `dvdauthor`
   (`sudo pacman -S dvdauthor`), puis ffmpeg testsrc → dvdauthor → xorriso.
-- **#30** PKGBUILD + workflow de release.
+- **#30** PKGBUILD + workflow de release : faits — `packaging/arch/PKGBUILD`
+  (+ `.SRCINFO`, testé avec `makepkg`) et `.github/workflows/release.yml`
+  (tag `v*` → binaire Linux x86_64 + sommes SHA-256 + release GitHub).
+  Reste : publier le paquet sur l'AUR et pousser le tag `v0.1.0`.
 - **#31** hors V1 (Blu-ray, ddrescue, API, OCR, CTDB, auto_rip, IVTC).
 
 ## Recette DVD réalisée

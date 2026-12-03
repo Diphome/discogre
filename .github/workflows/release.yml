@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Binaire Linux x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libdvdread-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release
+        run: cargo build --release --locked --package discogre
+      - name: Empaqueter le binaire
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="discogre-${version}-linux-x86_64"
+          mkdir -p "dist/${name}"
+          install -m755 target/release/discogre "dist/${name}/discogre"
+          install -m644 README.md LICENSE "dist/${name}/"
+          tar -czf "${name}.tar.gz" -C dist "${name}"
+          sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            discogre-*.tar.gz
+            discogre-*.tar.gz.sha256
+
+  release:
+    name: Release GitHub
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: assets/*
+          generate_release_notes: true

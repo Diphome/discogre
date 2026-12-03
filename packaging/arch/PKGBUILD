@@ -1,0 +1,26 @@
+# Maintainer: Lion Rayonnant <https://github.com/lionrayonnant>
+pkgname=discogre
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Dévore vos disques — rip de DVD vidéo et de CD audio (CLI et TUI)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/lionrayonnant/discogre"
+license=('GPL-3.0-or-later')
+depends=('ffmpeg' 'flac' 'gcc-libs' 'libcdio-paranoia' 'libdvdread')
+makedepends=('cargo' 'libdvdread' 'pkgconf')
+optdepends=('libdvdcss: lecture des DVD chiffrés (CSS)')
+source=("git+https://github.com/lionrayonnant/discogre.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname"
+  export RUSTFLAGS="--remap-path-prefix=$srcdir=/build"
+  CARGO_HOME="$srcdir/cargo-home" cargo build --release --locked --package "$pkgname"
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
