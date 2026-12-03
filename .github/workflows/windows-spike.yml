@@ -1,0 +1,43 @@
+name: Windows spike
+on:
+  push:
+    branches: ['lionrayonnant/tuna']
+jobs:
+  spike:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-libdvdread
+            mingw-w64-ucrt-x86_64-libdvdcss mingw-w64-ucrt-x86_64-flac
+            mingw-w64-ucrt-x86_64-libcdio-paranoia mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-pkgconf
+      - name: Versions et démuxeur
+        run: |
+          set -euo pipefail
+          ffmpeg -hide_banner -version | head -1
+          ffmpeg -hide_banner -demuxers | grep -q dvdvideo
+          cd-paranoia --version 2>&1 | head -1
+          pkg-config --modversion dvdread
+          rustc --version
+          ls /ucrt64/bin/libdvdcss*.dll
+      - name: libdvdcss chargée par libdvdread (heuristique)
+        run: |
+          # Image vide : l'ouverture échoue, mais libdvdread tente de charger
+          # libdvdcss avant ; elle journalise « Encrypted DVD support unavailable » sinon.
+          head -c 1048576 /dev/zero > vide.iso
+          ffmpeg -hide_banner -loglevel debug -f dvdvideo -i vide.iso 2> log.txt || true
+          cat log.txt | head -40
+          ! grep -qi "Encrypted DVD support unavailable" log.txt
+      - name: Taille de la fermeture DLL
+        run: |
+          for e in ffmpeg ffprobe flac metaflac cd-paranoia; do ldd /ucrt64/bin/$e.exe; done \
+            | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u > dlls.txt
+          wc -l dlls.txt
+          du -ch $(cat dlls.txt) /ucrt64/bin/{ffmpeg,ffprobe,flac,metaflac,cd-paranoia}.exe /ucrt64/bin/libdvdcss-2.dll | tail -1
