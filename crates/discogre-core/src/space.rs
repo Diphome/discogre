@@ -8,11 +8,18 @@ use std::path::Path;
 pub fn available_bytes(path: &Path) -> std::io::Result<u64> {
     let mut p = path;
     while !p.exists() {
-        p = match p.parent() {
+        let parent = match p.parent() {
+            // Chemin relatif épuisé : le dossier courant.
+            Some(parent) if parent.as_os_str().is_empty() => Path::new("."),
             Some(parent) => parent,
-            // Windows : lecteur absent. Unix : `/` existe toujours.
+            // Aucun ancêtre réel (Windows : lecteur absent). Unix : `/` existe.
             None => return Err(std::io::ErrorKind::NotFound.into()),
         };
+        // `.` absent (dossier courant supprimé) : pas d'ancêtre réel.
+        if parent == p {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
+        p = parent;
     }
     sys_available(p)
 }
@@ -69,6 +76,12 @@ mod tests {
             ensure_space(&p, u64::MAX),
             Err(CoreError::InsufficientSpace { .. })
         ));
+    }
+
+    #[test]
+    fn relative_missing_path_uses_current_dir() {
+        let p = Path::new("dossier-relatif-inexistant/x");
+        assert!(available_bytes(p).unwrap() > 0);
     }
 
     #[cfg(windows)]
