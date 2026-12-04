@@ -199,8 +199,10 @@ handle standard. Tous les fd sont fermés sur chaque chemin d'échec.
 
 ## 10. Notifications
 
-Windows : `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden
--Command <script>` ; titre et corps passés par variables d'environnement
+Windows : `powershell.exe -NoProfile -NonInteractive -Command <script>`,
+lancé avec `CREATE_NO_WINDOW` (`CommandExt::creation_flags(0x0800_0000)`).
+Pas de `-WindowStyle Hidden` : l'enfant partagerait la console de
+l'utilisateur et la masquerait. Titre et corps passés par variables d'environnement
 (`DISCOGRE_TOAST_TITLE`, `DISCOGRE_TOAST_BODY`), jamais interpolés dans le
 script. Toast sous l'AppID de Windows PowerShell. Erreur → `debug`, sans
 effet sur le rip. Linux inchangé (`notify-send`). Webhook inchangé.
