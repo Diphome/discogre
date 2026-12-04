@@ -775,6 +775,7 @@ dependencies = [
  "discogre-detect",
  "discogre-dvd",
  "discogre-metadata",
+ "libc",
  "nix 0.29.0",
  "png",
  "ratatui",
