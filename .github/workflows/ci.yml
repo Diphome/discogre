@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, lionrayonnant/win-ci]
   pull_request:
 
 env:
@@ -25,12 +25,15 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Vérification croisée Windows
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          DISCOGRE_FFI_NO_LINK=1 cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
       - name: Tests
         run: cargo test --workspace
 
   windows:
     runs-on: windows-2025
-    continue-on-error: true   # retiré en tâche 13
     defaults:
       run:
         shell: msys2 {0}
