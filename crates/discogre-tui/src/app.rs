@@ -433,7 +433,12 @@ fn job_anim(j: &JobView) -> Anim {
 
 impl App {
     pub fn new(config: Config, device: PathBuf) -> Self {
-        let mut profiles: Vec<String> = BUILTIN_PROFILES.iter().map(|s| s.to_string()).collect();
+        // Le profil `gpu` (VAAPI) n'est pas pris en charge sous Windows.
+        let mut profiles: Vec<String> = BUILTIN_PROFILES
+            .iter()
+            .filter(|p| !(cfg!(windows) && **p == "gpu"))
+            .map(|s| s.to_string())
+            .collect();
         for p in config.profiles.keys() {
             if !profiles.contains(p) {
                 profiles.push(p.clone());
