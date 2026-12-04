@@ -88,10 +88,11 @@ mod redirect {
     impl StderrRedirect {
         pub fn to(path: &std::path::Path) -> Self {
             let none = Self { saved: None };
-            if let Some(dir) = path.parent()
-                && std::fs::create_dir_all(dir).is_err()
-            {
-                return none;
+            // Pas de let-chain : MSRV 1.85.
+            if let Some(dir) = path.parent() {
+                if std::fs::create_dir_all(dir).is_err() {
+                    return none;
+                }
             }
             let Ok(log) = std::fs::File::create(path) else {
                 return none;
