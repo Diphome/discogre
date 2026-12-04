@@ -10,6 +10,7 @@ use discogre_core::{CancelToken, CoreError};
 use discogre_detect::{DetectError, OpticalDrive};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 use tracing_subscriber::EnvFilter;
 
 /// Codes de sortie documentés (spec §9).
@@ -144,18 +145,25 @@ fn load_config() -> anyhow::Result<(Config, PathBuf)> {
     Ok((config, path))
 }
 
-/// Jeton annulé au premier Ctrl-C ; le second quitte immédiatement.
-pub fn install_ctrlc() -> CancelToken {
-    let token = CancelToken::new();
-    let t = token.clone();
-    let _ = ctrlc::set_handler(move || {
-        if t.is_cancelled() {
-            std::process::exit(exit::CANCELLED as i32);
-        }
-        eprintln!("\nannulation en cours… (Ctrl-C à nouveau pour forcer)");
-        t.cancel();
-    });
-    token
+/// Jeton annulé au premier Ctrl-C ; le second quitte immédiatement. Le
+/// gestionnaire est installé une seule fois (`ctrlc` refuse un second
+/// gestionnaire) : tous les appels partagent le même jeton.
+pub fn ctrlc_token() -> CancelToken {
+    static TOKEN: OnceLock<CancelToken> = OnceLock::new();
+    TOKEN
+        .get_or_init(|| {
+            let token = CancelToken::new();
+            let t = token.clone();
+            let _ = ctrlc::set_handler(move || {
+                if t.is_cancelled() {
+                    std::process::exit(exit::CANCELLED as i32);
+                }
+                eprintln!("\nannulation en cours… (Ctrl-C à nouveau pour forcer)");
+                t.cancel();
+            });
+            token
+        })
+        .clone()
 }
 
 fn print_drives() {
@@ -352,6 +360,15 @@ mod tests {
             resolve_device(None, Path::new(""), one).unwrap(),
             PathBuf::from("E:")
         );
+    }
+
+    #[test]
+    fn ctrlc_token_is_shared() {
+        let a = ctrlc_token();
+        let b = ctrlc_token();
+        assert!(!b.is_cancelled());
+        a.cancel();
+        assert!(b.is_cancelled());
     }
 
     #[test]
