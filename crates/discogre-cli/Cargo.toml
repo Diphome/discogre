@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 readme = "../../README.md"
-homepage = "https://github.com/lionrayonnant/discogre"
 keywords = ["dvd", "cd", "rip", "bluray", "audio", "cli", "tui"]
 categories = ["command-line-utilities", "multimedia"]
 
