@@ -81,10 +81,10 @@ elle contient `discogre.exe`, les outils (`ffmpeg`, `ffprobe`, `flac`,
 `metaflac`, `cd-paranoia`) et `libdvdcss`. Ouvrir **Windows Terminal** dans le
 dossier dézippé et lancer :
 
-```sh
-discogre drives             # lecteurs optiques détectés (lettres)
-discogre rip -d D:          # rip du disque du lecteur D:
-discogre tui                # interface interactive
+```powershell
+.\discogre.exe drives      # lecteurs optiques détectés (lettres)
+.\discogre.exe rip -d D:   # rip du disque du lecteur D:
+.\discogre.exe tui         # interface interactive
 ```
 
 Le lecteur s'indique par l'option globale `-d`/`--device` ; sans `-d`, le

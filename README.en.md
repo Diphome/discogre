@@ -81,10 +81,10 @@ it contains `discogre.exe`, the tools (`ffmpeg`, `ffprobe`, `flac`,
 `metaflac`, `cd-paranoia`) and `libdvdcss`. Open **Windows Terminal** in the
 extracted folder and run:
 
-```sh
-discogre drives             # detected optical drives (drive letters)
-discogre rip -d D:          # rip the disc in drive D:
-discogre tui                # interactive interface
+```powershell
+.\discogre.exe drives      # detected optical drives (drive letters)
+.\discogre.exe rip -d D:   # rip the disc in drive D:
+.\discogre.exe tui         # interactive interface
 ```
 
 The drive is given with the global `-d`/`--device` option; without `-d`, the

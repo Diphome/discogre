@@ -70,10 +70,14 @@ Un build réel se fait sous Windows dans MSYS2 **UCRT64** :
 ```sh
 pacman -S mingw-w64-ucrt-x86_64-rust mingw-w64-ucrt-x86_64-pkgconf \
   mingw-w64-ucrt-x86_64-libdvdread mingw-w64-ucrt-x86_64-libdvdcss \
-  mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-flac \
-  mingw-w64-ucrt-x86_64-libcdio-paranoia
+  mingw-w64-ucrt-x86_64-flac mingw-w64-ucrt-x86_64-libcdio-paranoia
 cargo build --release --package discogre
 ```
+
+Le ffmpeg de MSYS2 est compilé sans libdvdnav (pas de démuxeur `dvdvideo`) :
+pour ripper des DVD, placez dans le `PATH` (ou à côté de `discogre.exe`) un
+ffmpeg ≥ 9 qui l'inclut, par exemple le build BtbN « GPL shared » utilisé par
+l'archive de release (voir `.github/workflows/release.yml`).
 
 ## Recettes manuelles (disques réels)
 
