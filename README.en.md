@@ -4,9 +4,9 @@
   <img src="assets/mascotte/apercus/victoire.gif" alt="The ogre, discogre's mascot, jumping for joy" width="128">
 </p>
 
-**Devours your discs.** Rips video DVDs and audio CDs on Linux, from the
-command line or a text interface: insert a disc, run `discogre rip`, get a
-clean, named and tagged file.
+**Devours your discs.** Rips video DVDs and audio CDs on Linux and Windows,
+from the command line or a text interface: insert a disc, run `discogre rip`,
+get a clean, named and tagged file.
 
 [![CI](https://github.com/lionrayonnant/discogre/actions/workflows/ci.yml/badge.svg)](https://github.com/lionrayonnant/discogre/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
@@ -72,6 +72,34 @@ The package is maintained in this repo: [packaging/arch/PKGBUILD](packaging/arch
 On every `v*` tag, the [release](.github/workflows/release.yml) workflow
 publishes a Linux x86_64 binary (tarball + SHA-256 checksum) on the
 [Releases](https://github.com/lionrayonnant/discogre/releases) page.
+
+### Windows
+
+Unzip `discogre-<version>-windows-x86_64.zip` (from the
+[Releases](https://github.com/lionrayonnant/discogre/releases) page) anywhere:
+it contains `discogre.exe`, the tools (`ffmpeg`, `ffprobe`, `flac`,
+`metaflac`, `cd-paranoia`) and `libdvdcss`. Open **Windows Terminal** in the
+extracted folder and run:
+
+```sh
+discogre drives             # detected optical drives (drive letters)
+discogre rip -d D:          # rip the disc in drive D:
+discogre tui                # interactive interface
+```
+
+The drive is given with the global `-d`/`--device` option; without `-d`, the
+first detected optical drive is used. Configuration lives in
+`%APPDATA%\discogre\config.toml` (temp folders in
+`%LOCALAPPDATA%\discogre\cache`); `discogre config --edit` opens it in Notepad.
+
+- **SmartScreen**: the executable is unsigned, so Windows may show a warning
+  ("More info" → "Run anyway").
+- **libdvdcss**: CSS circumvention for encrypted DVDs is included
+  (`libdvdcss-2.dll`); check whether this circumvention is legal in your
+  country. Third-party component licenses are in `licences\`.
+- **Limitations**: no hardware encoding (the `gpu`/VAAPI profile is rejected),
+  no DVD geometry (reduced disc map in the TUI) and no rescue
+  (`discogre-rescue` is not supported).
 
 ### Build from source
 

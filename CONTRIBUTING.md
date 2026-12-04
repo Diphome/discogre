@@ -51,6 +51,30 @@ Voir [docs/specs/2026-11-17-v1-design.md](docs/specs/2026-11-17-v1-design.md)
 pour la vue d'ensemble. Les dépendances vont vers le bas :
 `cli`/`tui` → `core` → crates métier → `ffi`.
 
+## Windows
+
+Le workspace doit se compiler pour `x86_64-pc-windows-gnu`, même depuis Linux
+(vérification statique, sans exécution) :
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+DISCOGRE_FFI_NO_LINK=1 cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+```
+
+`DISCOGRE_FFI_NO_LINK=1` évite de requérir les bibliothèques cible Windows
+(pas de liaison, clippy uniquement). Les tests `cfg(windows)` sont couverts par
+le job CI Windows.
+
+Un build réel se fait sous Windows dans MSYS2 **UCRT64** :
+
+```sh
+pacman -S mingw-w64-ucrt-x86_64-rust mingw-w64-ucrt-x86_64-pkgconf \
+  mingw-w64-ucrt-x86_64-libdvdread mingw-w64-ucrt-x86_64-libdvdcss \
+  mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-flac \
+  mingw-w64-ucrt-x86_64-libcdio-paranoia
+cargo build --release --package discogre
+```
+
 ## Recettes manuelles (disques réels)
 
 Certaines recettes nécessitent un vrai lecteur et un vrai disque :
