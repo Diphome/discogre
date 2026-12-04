@@ -52,6 +52,15 @@ pub fn args(
     a
 }
 
+/// (dossier, nom relatif) : cd-paranoia reçoit un nom ASCII court, le chemin
+/// éventuellement accentué passe par le répertoire courant du processus.
+fn split_output(output: &Path) -> (Option<&Path>, &Path) {
+    match (output.parent(), output.file_name()) {
+        (Some(dir), Some(name)) if !dir.as_os_str().is_empty() => (Some(dir), Path::new(name)),
+        _ => (None, output),
+    }
+}
+
 /// Ligne `##: <code> [<fonction>] @ <position en mots>`.
 pub fn parse_progress(line: &str) -> Option<(String, u64)> {
     let rest = line.strip_prefix("##:")?;
@@ -77,8 +86,12 @@ pub fn extract_track(
     cancel: &CancelToken,
     mut on_progress: impl FnMut(u64, u64),
 ) -> Result<ExtractReport, CdError> {
+    let (dir, name) = split_output(output);
     let mut cmd = discogre_process::command("cd-paranoia");
-    cmd.args(args(device, read_offset, mode, track.number, output));
+    if let Some(dir) = dir {
+        cmd.current_dir(dir);
+    }
+    cmd.args(args(device, read_offset, mode, track.number, name));
     let total = u64::from(track.sector_count());
     let start = u64::from(track.start_lba);
     let mut report = ExtractReport::default();
@@ -135,6 +148,19 @@ mod tests {
             Path::new("x.wav"),
         );
         assert_eq!(a.join(" "), "-d /dev/sr0 -O -30 -e -w 1 x.wav");
+    }
+
+    #[test]
+    fn output_is_split_into_dir_and_relative_name() {
+        let p = Path::new("/tmp/Léa/cache/03.wav");
+        assert_eq!(
+            split_output(p),
+            (Some(Path::new("/tmp/Léa/cache")), Path::new("03.wav"))
+        );
+        assert_eq!(
+            split_output(Path::new("03.wav")),
+            (None, Path::new("03.wav"))
+        );
     }
 
     #[test]
