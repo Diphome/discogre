@@ -105,12 +105,27 @@ fn candidates(dir: &Path, program: &str, pathext: Option<&str>) -> Vec<PathBuf> 
     if !cfg!(windows) || Path::new(program).extension().is_some() {
         return vec![dir.join(program)];
     }
-    pathext
-        .unwrap_or(".COM;.EXE;.BAT;.CMD")
-        .split(';')
-        .filter(|e| !e.is_empty())
+    native_extensions(pathext)
+        .into_iter()
         .map(|e| dir.join(format!("{program}{e}")))
         .collect()
+}
+
+/// Extensions de `PATHEXT` lançables directement par `CreateProcess` (`.exe`,
+/// `.com`, casse ignorée), dans l'ordre de `PATHEXT`. `.bat`/`.cmd` passeraient
+/// par `cmd.exe` (le petit-fils survivrait à l'annulation), `.vbs`/`.js` ne
+/// sont pas des exécutables.
+fn native_extensions(pathext: Option<&str>) -> Vec<&str> {
+    let exts: Vec<&str> = pathext
+        .unwrap_or_default()
+        .split(';')
+        .filter(|e| e.eq_ignore_ascii_case(".exe") || e.eq_ignore_ascii_case(".com"))
+        .collect();
+    if exts.is_empty() {
+        vec![".COM", ".EXE"]
+    } else {
+        exts
+    }
 }
 
 #[cfg(unix)]
@@ -395,8 +410,8 @@ mod tests {
         let d = std::path::Path::new("d");
         if cfg!(windows) {
             assert_eq!(
-                candidates(d, "ffmpeg", Some(".EXE;.CMD")),
-                vec![d.join("ffmpeg.EXE"), d.join("ffmpeg.CMD")]
+                candidates(d, "ffmpeg", Some(".COM;.EXE;.BAT;.CMD")),
+                vec![d.join("ffmpeg.COM"), d.join("ffmpeg.EXE")]
             );
             // Un nom avec extension est pris tel quel.
             assert_eq!(
@@ -409,6 +424,17 @@ mod tests {
                 vec![d.join("ffmpeg")]
             );
         }
+    }
+
+    #[test]
+    fn only_exe_and_com_extensions() {
+        // Ordre de PATHEXT conservé, casse ignorée ; .BAT/.CMD/.VBS/.JS écartés.
+        assert_eq!(
+            native_extensions(Some(".bat;.Exe;.CMD;.VBS;.JS;.com;;")),
+            vec![".Exe", ".com"]
+        );
+        assert_eq!(native_extensions(None), vec![".COM", ".EXE"]);
+        assert_eq!(native_extensions(Some(".CMD")), vec![".COM", ".EXE"]);
     }
 
     #[test]

@@ -136,8 +136,10 @@ peut-être utilisé par une autre application ».
   passent par elle.
 - `which` : d'abord le dossier de `current_exe()`, puis le `PATH`.
   Windows : un nom sans extension n'est **jamais** accepté tel quel ; on
-  essaie les extensions de `PATHEXT` (défaut `.COM;.EXE;.BAT;.CMD`), un nom
-  qui a déjà une extension est accepté tel quel. Unix : inchangé (bit
+  essaie, dans l'ordre de `PATHEXT`, ses seules extensions `.exe` et `.com`
+  (casse ignorée ; défaut `.COM;.EXE`) — `.bat`/`.cmd` passeraient par
+  `cmd.exe`, `.vbs`/`.js` ne sont pas exécutables. Un nom qui a déjà une
+  extension est accepté tel quel. Unix : inchangé (bit
   exécutable), plus la recherche à côté de l'exe.
 - Annulation : Unix inchangé (SIGTERM puis SIGKILL) ; Windows :
   `child.kill()` (`TerminateProcess`). Les outils sont lancés directement
