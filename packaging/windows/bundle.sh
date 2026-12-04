@@ -16,9 +16,10 @@ for t in "${tools[@]}"; do cp "/ucrt64/bin/$t.exe" "$out/"; done
 # Chargée dynamiquement par libdvdread (LoadLibrary) : invisible pour ldd.
 cp /ucrt64/bin/libdvdcss-2.dll "$out/"
 
-# Fermeture transitive des DLL MSYS2 (copie unique, compatible set -e).
+# Fermeture transitive des DLL MSYS2 (copie unique, compatible set -e ; un
+# ldd en échec ne doit pas avorter le pipeline sous pipefail).
 # Faite avant la copie de BtbN : ne porte que sur discogre.exe et les fichiers MSYS2.
-for exe in "$out"/*.exe "$out"/*.dll; do ldd "$exe"; done \
+for exe in "$out"/*.exe "$out"/*.dll; do ldd "$exe" || true; done \
   | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u \
   | while read -r dll; do
       [ -e "$out/$(basename "$dll")" ] || cp "$dll" "$out/"
