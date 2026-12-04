@@ -25,19 +25,32 @@ jobs:
           ffmpeg -hide_banner -version > version.txt; head -1 version.txt
           grep -o -- '--enable-libdvd[a-z]*' version.txt || echo "aucun --enable-libdvd*"
           ffmpeg -hide_banner -demuxers > demuxers.txt
-          grep dvdvideo demuxers.txt || { echo "dvdvideo ABSENT"; exit 1; }
+          grep dvdvideo demuxers.txt || echo "dvdvideo ABSENT (MSYS2)"
           cd-paranoia --version 2>&1 | head -1 || true
           pkg-config --modversion dvdread
           rustc --version
           ls /ucrt64/bin/libdvdcss*.dll
-      - name: libdvdcss chargée par libdvdread (heuristique)
+      - name: Repli ffmpeg statique BtbN 9.1 + libdvdcss MSYS2
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Image vide : l'ouverture échoue, mais libdvdread tente de charger
-          # libdvdcss avant ; elle journalise « Encrypted DVD support unavailable » sinon.
+          set -eu
+          gh release download latest -R BtbN/FFmpeg-Builds -p 'ffmpeg-n9.1-latest-win64-gpl-9.1.zip'
+          unzip -q ffmpeg-n9.1-latest-win64-gpl-9.1.zip
+          bin="$(ls -d ffmpeg-n9.1-*/)bin"
+          cp /ucrt64/bin/libdvdcss-2.dll "$bin/"
+          ls -la "$bin"
+          "$bin/ffmpeg.exe" -hide_banner -demuxers > d2.txt
+          grep dvdvideo d2.txt
+          # Image vide : l'ouverture échoue, mais libdvdread tente d'abord de charger
+          # libdvdcss ; sinon elle journalise « Encrypted DVD support unavailable ».
           head -c 1048576 /dev/zero > vide.iso
-          ffmpeg -hide_banner -loglevel debug -f dvdvideo -i vide.iso 2> log.txt || true
-          cat log.txt | head -40
-          ! grep -qi "Encrypted DVD support unavailable" log.txt
+          "$bin/ffmpeg.exe" -hide_banner -loglevel trace -f dvdvideo -i vide.iso > log.txt 2>&1 || true
+          head -60 log.txt
+          grep -i -E "dvdcss|encrypted|libdvdread" log.txt || echo "aucune mention de dvdcss"
+          ldd "$bin/ffmpeg.exe" | grep -v -i windows || true
+          du -sh "$bin"
+          if grep -qi "Encrypted DVD support unavailable" log.txt; then echo "LIBDVDCSS NON CHARGÉE"; exit 1; fi
       - name: Taille de la fermeture DLL
         run: |
           for e in ffmpeg ffprobe flac metaflac cd-paranoia; do ldd /ucrt64/bin/$e.exe; done \
