@@ -17,7 +17,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-libdvdread
             mingw-w64-ucrt-x86_64-libdvdcss mingw-w64-ucrt-x86_64-flac
             mingw-w64-ucrt-x86_64-libcdio-paranoia mingw-w64-ucrt-x86_64-rust
-            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-pkgconf unzip
       - name: Versions et démuxeur
         run: |
           set -eu
