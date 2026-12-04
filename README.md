@@ -70,7 +70,8 @@ Le paquet est maintenu dans ce dépôt : [packaging/arch/PKGBUILD](packaging/arc
 ### Binaires précompilés
 
 À chaque tag `v*`, le workflow [release](.github/workflows/release.yml) publie
-un binaire Linux x86_64 (tarball + somme SHA-256) sur la page
+un binaire Linux x86_64 (tarball) et une archive Windows x86_64 (zip), chacun
+avec sa somme SHA-256, sur la page
 [Releases](https://github.com/lionrayonnant/discogre/releases) du dépôt.
 
 ### Windows
@@ -201,7 +202,7 @@ naming = "{artist}/{album}/{track:02} - {title}"
 tmdb_api_key = ""     # facultatif : nom et année du film, poster
 
 [notifications]
-desktop = true        # notification bureau (notify-send) à la fin d'un rip
+desktop = true        # notification bureau à la fin d'un rip (notify-send ; toast sous Windows)
 webhook_url = ""      # POST JSON à la fin d'un rip, ex. https://…/hook
 
 [profiles.ma-qualite]

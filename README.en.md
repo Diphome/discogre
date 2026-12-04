@@ -70,7 +70,8 @@ The package is maintained in this repo: [packaging/arch/PKGBUILD](packaging/arch
 ### Prebuilt binaries
 
 On every `v*` tag, the [release](.github/workflows/release.yml) workflow
-publishes a Linux x86_64 binary (tarball + SHA-256 checksum) on the
+publishes a Linux x86_64 binary (tarball) and a Windows x86_64 archive (zip),
+each with its SHA-256 checksum, on the
 [Releases](https://github.com/lionrayonnant/discogre/releases) page.
 
 ### Windows
@@ -200,7 +201,7 @@ naming = "{artist}/{album}/{track:02} - {title}"
 tmdb_api_key = ""     # optional: movie name and year, poster
 
 [notifications]
-desktop = true        # desktop notification (notify-send) at the end of a rip
+desktop = true        # desktop notification at the end of a rip (notify-send; toast on Windows)
 webhook_url = ""      # POST JSON at the end of a rip, e.g. https://…/hook
 
 [profiles.my-quality]
