@@ -16,9 +16,10 @@ for t in "${tools[@]}"; do cp "/ucrt64/bin/$t.exe" "$out/"; done
 # Chargée dynamiquement par libdvdread (LoadLibrary) : invisible pour ldd.
 cp /ucrt64/bin/libdvdcss-2.dll "$out/"
 
-# Fermeture transitive des DLL MSYS2 (copie unique, compatible set -e).
+# Fermeture transitive des DLL MSYS2 (copie unique, compatible set -e ; un
+# ldd en échec ne doit pas avorter le pipeline sous pipefail).
 # Faite avant la copie de BtbN : ne porte que sur discogre.exe et les fichiers MSYS2.
-for exe in "$out"/*.exe "$out"/*.dll; do ldd "$exe"; done \
+for exe in "$out"/*.exe "$out"/*.dll; do ldd "$exe" || true; done \
   | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u \
   | while read -r dll; do
       [ -e "$out/$(basename "$dll")" ] || cp "$dll" "$out/"
@@ -54,8 +55,25 @@ done
 mkdir -p "$out/licences/ffmpeg-btbn"
 cp "$btbn_bin/../LICENSE.txt" "$out/licences/ffmpeg-btbn/"
 btbn_dir="$(basename "$(cd "$btbn_bin/.." && pwd)")"
-echo "ffmpeg (BtbN ${btbn_dir}) ${FFMPEG_BTBN_URL:-https://github.com/BtbN/FFmpeg-Builds/releases} (sources : https://github.com/FFmpeg/FFmpeg/tree/n9.1)" \
-  >> "$out/licences/SOURCES.txt"
+# Source correspondante (GPL) : commit FFmpeg exact, tiré du nom du dossier
+# (ffmpeg-n9.1-7-gb19b76de55-win64-…), et recettes BtbN au tag autobuild.
+ffmpeg_commit="$(printf '%s\n' "$btbn_dir" | sed -n 's/.*-g\([0-9a-f]\{7,\}\)-.*/\1/p')"
+if [ -z "$ffmpeg_commit" ]; then
+  echo "commit FFmpeg introuvable dans le nom « $btbn_dir »" >&2
+  exit 1
+fi
+btbn_tag="$(printf '%s\n' "${FFMPEG_BTBN_URL:-}" | sed -n 's|.*/releases/download/\([^/]*\)/.*|\1|p')"
+if [ -n "$btbn_tag" ]; then
+  recipes="https://github.com/BtbN/FFmpeg-Builds/tree/${btbn_tag}"
+else
+  echo "avertissement : FFMPEG_BTBN_URL absente, tag autobuild BtbN non épinglé" >&2
+  recipes="https://github.com/BtbN/FFmpeg-Builds"
+fi
+{
+  echo "ffmpeg (BtbN ${btbn_dir}) ${FFMPEG_BTBN_URL:-https://github.com/BtbN/FFmpeg-Builds/releases}"
+  echo "  sources FFmpeg : https://github.com/FFmpeg/FFmpeg/commit/${ffmpeg_commit}"
+  echo "  recettes et bibliothèques liées (x264, x265…) : ${recipes}"
+} >> "$out/licences/SOURCES.txt"
 
 cp README.md README.en.md CHANGELOG.md LICENSE "$out/"
 cp packaging/windows/LISEZMOI-Windows.txt "$out/"

@@ -136,8 +136,10 @@ peut-être utilisé par une autre application ».
   passent par elle.
 - `which` : d'abord le dossier de `current_exe()`, puis le `PATH`.
   Windows : un nom sans extension n'est **jamais** accepté tel quel ; on
-  essaie les extensions de `PATHEXT` (défaut `.COM;.EXE;.BAT;.CMD`), un nom
-  qui a déjà une extension est accepté tel quel. Unix : inchangé (bit
+  essaie, dans l'ordre de `PATHEXT`, ses seules extensions `.exe` et `.com`
+  (casse ignorée ; défaut `.COM;.EXE`) — `.bat`/`.cmd` passeraient par
+  `cmd.exe`, `.vbs`/`.js` ne sont pas exécutables. Un nom qui a déjà une
+  extension est accepté tel quel. Unix : inchangé (bit
   exécutable), plus la recherche à côté de l'exe.
 - Annulation : Unix inchangé (SIGTERM puis SIGKILL) ; Windows :
   `child.kill()` (`TerminateProcess`). Les outils sont lancés directement
@@ -199,8 +201,10 @@ handle standard. Tous les fd sont fermés sur chaque chemin d'échec.
 
 ## 10. Notifications
 
-Windows : `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden
--Command <script>` ; titre et corps passés par variables d'environnement
+Windows : `powershell.exe -NoProfile -NonInteractive -Command <script>`,
+lancé avec `CREATE_NO_WINDOW` (`CommandExt::creation_flags(0x0800_0000)`).
+Pas de `-WindowStyle Hidden` : l'enfant partagerait la console de
+l'utilisateur et la masquerait. Titre et corps passés par variables d'environnement
 (`DISCOGRE_TOAST_TITLE`, `DISCOGRE_TOAST_BODY`), jamais interpolés dans le
 script. Toast sous l'AppID de Windows PowerShell. Erreur → `debug`, sans
 effet sur le rip. Linux inchangé (`notify-send`). Webhook inchangé.

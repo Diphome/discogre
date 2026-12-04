@@ -89,6 +89,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not ($dem | Select-String dvdvideo)) { Write-Error "dvdvideo absent"; exit 1 }
           & "$d\ffprobe.exe" -version; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$d\flac.exe" --version;     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$d\metaflac.exe" --version; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # cd-paranoia écrit sur stderr et peut sortir non nul : on vérifie sa sortie
+          # (une DLL manquante l'empêche de démarrer et ne produit rien de tel).
+          $cdp = (& "$d\cd-paranoia.exe" --version 2>&1 | Out-String)
+          if ($cdp -notmatch "cdparanoia|libcdio") { Write-Error "cd-paranoia inattendu : $cdp"; exit 1 }
+          $global:LASTEXITCODE = 0
       - uses: actions/upload-artifact@v4
         with:
           name: release-assets-windows

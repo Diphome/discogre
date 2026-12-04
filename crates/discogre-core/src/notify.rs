@@ -37,17 +37,20 @@ $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))
 "#;
 
+/// Arguments de `powershell.exe` (avant le script). Pas de `-WindowStyle
+/// Hidden` : PowerShell masquerait la console partagée de l'utilisateur ;
+/// l'absence de fenêtre est obtenue par `CREATE_NO_WINDOW`.
+#[cfg_attr(not(windows), allow(dead_code))]
+const POWERSHELL_ARGS: [&str; 3] = ["-NoProfile", "-NonInteractive", "-Command"];
+
 #[cfg(windows)]
 fn show(_summary: &str, body: &str) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let r = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            TOAST_SCRIPT,
-        ])
+        .args(POWERSHELL_ARGS)
+        .arg(TOAST_SCRIPT)
+        .creation_flags(CREATE_NO_WINDOW)
         .env("DISCOGRE_TOAST_TITLE", "discogre")
         .env("DISCOGRE_TOAST_BODY", body)
         .stdout(std::process::Stdio::null())
@@ -126,5 +129,11 @@ mod tests {
     fn toast_script_reads_env_only() {
         assert!(TOAST_SCRIPT.contains("$env:DISCOGRE_TOAST_TITLE"));
         assert!(TOAST_SCRIPT.contains("$env:DISCOGRE_TOAST_BODY"));
+    }
+
+    #[test]
+    fn powershell_does_not_hide_shared_console() {
+        assert!(!POWERSHELL_ARGS.contains(&"-WindowStyle"));
+        assert_eq!(POWERSHELL_ARGS.last(), Some(&"-Command"));
     }
 }
