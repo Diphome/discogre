@@ -28,7 +28,8 @@ comportement ne s'applique qu'à Windows, sauf mention contraire.
 | Sujet | Décision | Raison |
 |---|---|---|
 | Distribution | Zip « tout-en-un » : exe + DLL + `ffmpeg.exe`, `ffprobe.exe`, `flac.exe`, `metaflac.exe`, `cd-paranoia.exe`, `libdvdcss-2.dll`, licences tierces | prêt à l'emploi pour un public non technique |
-| Toolchain | cible `x86_64-pc-windows-gnu`, construite dans MSYS2 **UCRT64** | MSYS2 fournit libdvdread, libdvdcss, ffmpeg (dvdnav), flac, libcdio-paranoia |
+| Toolchain | cible `x86_64-pc-windows-gnu`, construite dans MSYS2 **UCRT64** | MSYS2 fournit libdvdread, libdvdcss, flac, libcdio-paranoia |
+| ffmpeg / ffprobe | build BtbN `n9.1` **GPL shared** (DLL incluses), URL épinglée + SHA-256 vérifié dans le workflow | le ffmpeg MSYS2 est compilé sans libdvdnav : pas de `dvdvideo` (constaté au spike) |
 | Organisation du code | modules `cfg` par crate ; API publiques inchangées | changement minimal, suit la structure existante |
 | API Win32 | `windows-sys` 0.61 (déjà dans `Cargo.lock`), dépendance `cfg(windows)`, features `Win32_Foundation`, `Win32_Security`, `Win32_Storage_FileSystem`, `Win32_System_IO` | `CreateFileW` exige `Win32_Security` |
 | `nix` | dépendance `cfg(unix)` dans chaque crate | ne compile pas sous Windows |
