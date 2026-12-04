@@ -47,15 +47,8 @@ fn watch(
                 break;
             }
             match result {
-                Ok(()) => {
-                    println!("Rip terminé. En attente du disque suivant…\n");
-                    discogre_core::notify::notify_rip_finished(
-                        &config.notifications,
-                        "Disque ripé automatiquement",
-                        device,
-                        true,
-                    );
-                }
+                // Succès : `rip::run` a déjà notifié, avec le vrai chemin de sortie.
+                Ok(()) => println!("Rip terminé. En attente du disque suivant…\n"),
                 Err(e) => {
                     eprintln!("échec du rip automatique : {e:#}");
                     discogre_core::notify::notify_rip_finished(
