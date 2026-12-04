@@ -31,11 +31,10 @@ jobs:
           rustc --version
           ls /ucrt64/bin/libdvdcss*.dll
       - name: Repli ffmpeg statique BtbN 9.1 + libdvdcss MSYS2
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          gh release download latest -R BtbN/FFmpeg-Builds -p 'ffmpeg-n9.1-latest-win64-gpl-9.1.zip'
+          curl -fsSL -o ffmpeg-n9.1-latest-win64-gpl-9.1.zip \
+            https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-gpl-9.1.zip
           unzip -q ffmpeg-n9.1-latest-win64-gpl-9.1.zip
           bin="$(ls -d ffmpeg-n9.1-*/)bin"
           cp /ucrt64/bin/libdvdcss-2.dll "$bin/"
@@ -52,6 +51,7 @@ jobs:
           du -sh "$bin"
           if grep -qi "Encrypted DVD support unavailable" log.txt; then echo "LIBDVDCSS NON CHARGÉE"; exit 1; fi
       - name: Taille de la fermeture DLL
+        if: always()
         run: |
           for e in ffmpeg ffprobe flac metaflac cd-paranoia; do ldd /ucrt64/bin/$e.exe; done \
             | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u > dlls.txt
