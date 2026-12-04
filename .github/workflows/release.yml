@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-    branches: [lionrayonnant/win-release]   # TEMPORAIRE : validation tâche 14
 
 env:
   CARGO_TERM_COLOR: always
@@ -12,7 +11,6 @@ env:
 jobs:
   build:
     name: Binaire Linux x86_64
-    if: startsWith(github.ref, 'refs/tags/')   # TEMPORAIRE : validation tâche 14
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -75,8 +73,7 @@ jobs:
       - name: Assembler
         run: |
           set -eu
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then version="${GITHUB_REF_NAME#v}"; else version=0.0.0-test; fi  # TEMPORAIRE
-          bash packaging/windows/bundle.sh "$version" "$(ls -d btbn/ffmpeg-n9.1-*/)bin"
+          bash packaging/windows/bundle.sh "${GITHUB_REF_NAME#v}" "$(ls -d btbn/ffmpeg-n9.1-*/)bin"
           ls -la dist/*/ dist/*/licences/
       - name: Fumée (PATH minimal)
         shell: pwsh
@@ -102,7 +99,6 @@ jobs:
   release:
     name: Release GitHub
     needs: [build, build-windows]
-    if: startsWith(github.ref, 'refs/tags/')   # TEMPORAIRE : validation tâche 14
     runs-on: ubuntu-24.04
     permissions:
       contents: write
