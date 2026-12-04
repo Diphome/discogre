@@ -34,7 +34,7 @@ pub fn args(
 ) -> Vec<String> {
     let mut a = vec![
         "-d".to_string(),
-        device.to_string_lossy().into_owned(),
+        cdio_source(device),
         "-O".into(),
         read_offset.to_string(),
     ];
@@ -50,6 +50,19 @@ pub fn args(
         output.to_string_lossy().into_owned(),
     ]);
     a
+}
+
+/// Source passée à libcdio. Son pilote bincue cherche le BIN d'un CUE dans le
+/// dossier du CUE en ne reconnaissant que `/` comme séparateur : sous Windows,
+/// un chemin d'image `C:\…\disc.cue` est donc converti en `C:/…/disc.cue`
+/// (accepté par Win32). Les chemins de périphérique `\\.\` et `\\?\` restent intacts.
+fn cdio_source(device: &Path) -> String {
+    let s = device.to_string_lossy();
+    if cfg!(windows) && !s.starts_with(r"\\.\") && !s.starts_with(r"\\?\") {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    }
 }
 
 /// (dossier, nom relatif) : cd-paranoia reçoit un nom ASCII court, le chemin
@@ -148,6 +161,15 @@ mod tests {
             Path::new("x.wav"),
         );
         assert_eq!(a.join(" "), "-d /dev/sr0 -O -30 -e -w 1 x.wav");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn image_paths_use_forward_slashes_for_libcdio() {
+        let dev = |d: &str| args(Path::new(d), 0, Paranoia::Full, 1, Path::new("x.wav"))[1].clone();
+        assert_eq!(dev(r"C:\Users\Léa\disc.cue"), "C:/Users/Léa/disc.cue");
+        assert_eq!(dev("D:"), "D:");
+        assert_eq!(dev(r"\\.\D:"), r"\\.\D:");
     }
 
     #[test]
