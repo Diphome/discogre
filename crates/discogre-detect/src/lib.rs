@@ -1,12 +1,17 @@
 mod drive_path;
 mod identify;
 mod status;
-// `mod win_decode;` et `mod windows;` sont ajoutés en tâche 8.
+#[cfg(any(windows, test))]
+mod win_decode;
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as sys;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as sys;
 #[cfg(not(any(target_os = "linux", windows)))]
 compile_error!("discogre ne prend en charge que Linux et Windows");
 
