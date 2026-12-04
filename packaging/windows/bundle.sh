@@ -31,7 +31,14 @@ for f in "$out"/*.exe "$out"/*.dll; do
 done | sort -u > "$out/licences/paquets.txt"
 while read -r pkg; do
   base="${pkg#mingw-w64-ucrt-x86_64-}"
-  [ -d "/ucrt64/share/licenses/$base" ] && cp -r "/ucrt64/share/licenses/$base" "$out/licences/"
+  if [ -d "/ucrt64/share/licenses/$base" ]; then
+    cp -r "/ucrt64/share/licenses/$base" "$out/licences/"
+  else
+    # Paquet sans dossier de licence (ex. libcdio, GPL-3.0-or-later) : on consigne
+    # la licence déclarée ; le texte de la GPL-3.0 est LICENSE à la racine.
+    lic="$(pacman -Qi "$pkg" | sed -n 's/^Licen[cs]es *: *//p')"
+    echo "$pkg : $lic (texte GPL-3.0 : ../LICENSE)" >> "$out/licences/AUTRES-LICENCES.txt"
+  fi
   ver="$(pacman -Q "$pkg" | cut -d' ' -f2)"
   echo "$pkg $ver https://packages.msys2.org/packages/$pkg (sources : https://github.com/msys2/MINGW-packages)"
 done < "$out/licences/paquets.txt" > "$out/licences/SOURCES.txt"
