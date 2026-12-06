@@ -79,6 +79,20 @@ publishes a Linux x86_64 binary (tarball + SHA-256 checksum) on the
 cargo install --path crates/discogre-cli
 ```
 
+### Windows (experimental)
+
+MSVC build, with libdvdread provided by [vcpkg](https://vcpkg.io):
+
+```powershell
+vcpkg install libdvdread:x64-windows
+$env:VCPKG_ROOT = "C:\path\to\vcpkg"
+.\packaging\windows\build.ps1   # discogre.exe + dvdread-8.dll + dvdcss-2.dll in target\release
+```
+
+The drive is addressed by its letter (`discogre info -d E:`). ffmpeg, ffprobe
+(same version, with the `dvdvideo` demuxer), flac and cd-paranoia must be on
+`PATH`; `discogre doctor` checks.
+
 ### Drive access
 
 Your user must be able to read `/dev/sr0`:

@@ -230,9 +230,41 @@ fn dirs_config_dir() -> Option<PathBuf> {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
+    let var = |name| std::env::var_os(name).filter(|h| !h.is_empty());
+    // Windows ne définit pas toujours HOME : repli sur USERPROFILE.
+    var("HOME")
+        .or_else(|| {
+            if cfg!(windows) {
+                var("USERPROFILE")
+            } else {
+                None
+            }
+        })
         .map(PathBuf::from)
+}
+
+/// Lecteur optique par défaut : `/dev/sr0` sous Linux ; sous Windows, le
+/// premier lecteur de type CD-ROM (`E:`…), ou `D:` s'il n'y en a aucun.
+#[cfg(unix)]
+fn default_device() -> PathBuf {
+    PathBuf::from("/dev/sr0")
+}
+
+#[cfg(windows)]
+fn default_device() -> PathBuf {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    const DRIVE_CDROM: u32 = 5;
+    // SAFETY: appel sans argument.
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| char::from(b'A' + i))
+        .find(|letter| {
+            let root: Vec<u16> = format!("{letter}:\\").encode_utf16().chain([0]).collect();
+            // SAFETY: chaîne UTF-16 terminée par un zéro.
+            unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_CDROM }
+        })
+        .map_or_else(|| PathBuf::from("D:"), |l| PathBuf::from(format!("{l}:")))
 }
 
 /// Remplace un `~` initial par le répertoire personnel de l'utilisateur.
@@ -300,7 +332,7 @@ impl Default for GeneralConfig {
 impl Default for DeviceConfig {
     fn default() -> Self {
         Self {
-            path: PathBuf::from("/dev/sr0"),
+            path: default_device(),
             detection: DetectionMethod::Udev,
             poll_interval: 2,
         }
