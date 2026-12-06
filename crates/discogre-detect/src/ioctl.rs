@@ -95,6 +95,26 @@ mod imp {
         }
         Ok(())
     }
+
+    /// `struct dvd_struct` (linux/cdrom.h) : 2056 octets.
+    #[repr(C)]
+    pub struct DvdStruct([u8; 2056]);
+    nix::ioctl_readwrite_bad!(dvd_read_struct, 0x5390, DvdStruct);
+
+    /// Ouverture bloquante pour la lecture des secteurs.
+    pub fn open_for_read(path: &Path) -> std::io::Result<File> {
+        File::open(path)
+    }
+
+    /// Protection du disque (`DVD_STRUCT_COPYRIGHT`) : `Some(true)` si CSS.
+    pub fn css_protected(f: &File) -> Option<bool> {
+        let mut s = DvdStruct([0; 2056]);
+        s.0[0] = 1; // DVD_STRUCT_COPYRIGHT, couche 0
+        // SAFETY: tampon de la taille de `dvd_struct`, valide pendant l'appel.
+        unsafe { dvd_read_struct(f.as_raw_fd(), &mut s) }.ok()?;
+        // `struct dvd_copyright` : type, layer_num, cpst, rmi.
+        Some(s.0[2] != 0)
+    }
 }
 
 #[cfg(windows)]
@@ -248,6 +268,25 @@ mod imp {
         // Déverrouillage (PREVENT_MEDIA_REMOVAL = FALSE) : peut échouer sans conséquence.
         let _ = ioctl(f, IOCTL_STORAGE_MEDIA_REMOVAL, &[0], &mut []);
         ioctl(f, IOCTL_STORAGE_EJECT_MEDIA, &[], &mut []).map(|_| ())
+    }
+
+    /// Le volume brut `\\.\E:` se lit directement (secteurs alignés).
+    pub fn open_for_read(path: &Path) -> std::io::Result<File> {
+        open(path)
+    }
+
+    /// Protection du disque (`DvdCopyrightDescriptor`) : `Some(true)` si CSS.
+    pub fn css_protected(f: &File) -> Option<bool> {
+        // `CTL_CODE(FILE_DEVICE_DVD, 0x0450, METHOD_BUFFERED, FILE_READ_ACCESS)`.
+        const IOCTL_DVD_READ_STRUCTURE: u32 = ctl_code(0x33, 0x0450, 1);
+        // DVD_READ_STRUCTURE : BlockByteOffset (8), Format (4) = DvdCopyrightDescriptor,
+        // SessionId (4), LayerNumber (1), alignement → 24 octets.
+        let mut query = [0u8; 24];
+        query[8] = 1;
+        // DVD_DESCRIPTOR_HEADER (4) + DVD_COPYRIGHT_DESCRIPTOR (4).
+        let mut out = [0u8; 8];
+        ioctl(f, IOCTL_DVD_READ_STRUCTURE, &query, &mut out).ok()?;
+        Some(out[4] != 0)
     }
 
     /// Nom de volume du disque (`GetVolumeInformationW`).

@@ -1,5 +1,6 @@
 mod device;
 mod identify;
+mod image;
 mod ioctl;
 #[cfg(unix)]
 mod udev;
@@ -8,7 +9,14 @@ use std::path::{Path, PathBuf};
 
 pub use device::OpticalDrive;
 pub use identify::DiscType;
+pub use image::{ImageCopy, copy_to_image, volume_bytes};
 pub use ioctl::DriveStatus;
+
+/// Disque protégé par CSS ? `None` si le lecteur ne le dit pas.
+pub fn css_protected(path: &Path) -> Option<bool> {
+    let f = ioctl::open(path).ok()?;
+    ioctl::css_protected(&f)
+}
 
 /// Source à ripper : lecteur physique, image ISO ou dossier VIDEO_TS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -47,6 +55,8 @@ pub enum DetectError {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("opération annulée")]
+    Cancelled,
 }
 
 fn io_err(path: &Path, e: std::io::Error) -> DetectError {
